@@ -39,7 +39,7 @@ export function openDb(path = dbPath()): DB {
   const db = new DatabaseSync(path)
   db.exec('PRAGMA busy_timeout=3000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;')
   db.exec(SCHEMA)
-  if (version(db) < 1) upgrade(db)
+  if (version(db) < 2) upgrade(db)
   return db
 }
 
@@ -48,17 +48,41 @@ const version = (db: DB) => (db.prepare('PRAGMA user_version').get() as { user_v
 /** The daemon and a hook may open the same old database at once, so the version is read again inside the transaction. */
 function upgrade(db: DB): void {
   tx(db, () => {
-    if (version(db) >= 1) return
-    const columns = db.prepare('PRAGMA table_info(items)').all().map(c => c.name)
-    if (!columns.includes('repeat')) db.exec('ALTER TABLE items ADD COLUMN repeat INTEGER NOT NULL DEFAULT 0')
-    // Dead ends were once built from tool output and agent text, which must never reach a briefing.
-    db.exec(`DELETE FROM items WHERE kind='dead_end' AND user_locked=0 AND turn_id IN (SELECT id FROM turns WHERE role!='user')
-      AND NOT EXISTS (SELECT 1 FROM items x WHERE x.superseded_by=items.id)
-      AND NOT EXISTS (SELECT 1 FROM conflicts c WHERE items.id IN (c.older_id, c.newer_id))`)
-    // Waiting Codex calls were once kept in the cursor with any secrets in them.
-    db.exec("UPDATE cursors SET cursor=json_set(cursor, '$.calls', json('{}')) WHERE agent='codex' AND json_valid(cursor)")
-    db.exec('PRAGMA user_version=1')
+    const from = version(db)
+    if (from >= 2) return
+    if (from < 1) toV1(db)
+    // Without the checker, one-off requests used to be saved as decisions. Judge those messages again.
+    db.exec(`UPDATE turns SET compiled=2 WHERE role='user' AND compiled=1 AND EXISTS (SELECT 1 FROM items WHERE ${GUESSED})`)
+    dropGuesses(db)
+    db.exec('PRAGMA user_version=2')
   })
+}
+
+function toV1(db: DB): void {
+  const columns = db.prepare('PRAGMA table_info(items)').all().map(c => c.name)
+  if (!columns.includes('repeat')) db.exec('ALTER TABLE items ADD COLUMN repeat INTEGER NOT NULL DEFAULT 0')
+  // Dead ends were once built from tool output and agent text, which must never reach a briefing.
+  db.exec(`DELETE FROM items WHERE kind='dead_end' AND user_locked=0 AND turn_id IN (SELECT id FROM turns WHERE role!='user')
+    AND NOT EXISTS (SELECT 1 FROM items x WHERE x.superseded_by=items.id)
+    AND NOT EXISTS (SELECT 1 FROM conflicts c WHERE items.id IN (c.older_id, c.newer_id))`)
+  // Waiting Codex calls were once kept in the cursor with any secrets in them.
+  db.exec("UPDATE cursors SET cursor=json_set(cursor, '$.calls', json('{}')) WHERE agent='codex' AND json_valid(cursor)")
+}
+
+const GUESSED = "checked=0 AND user_locked=0 AND pinned=0 AND kind!='dead_end'"
+
+function dropGuesses(db: DB): void {
+  db.exec(`UPDATE items SET status='active', superseded_by=NULL, repeat=0
+      WHERE superseded_by IN (SELECT id FROM items WHERE ${GUESSED}) AND NOT (${GUESSED});
+    DELETE FROM conflicts WHERE older_id IN (SELECT id FROM items WHERE ${GUESSED}) OR newer_id IN (SELECT id FROM items WHERE ${GUESSED});
+    UPDATE items SET superseded_by=NULL WHERE ${GUESSED};
+    DELETE FROM items WHERE ${GUESSED};
+    UPDATE turns SET compiled=0 WHERE compiled=2`)
+}
+
+/** Once the checker is on: everything judged by patterns alone is judged again. What the person edited, pinned or deleted stays. */
+export function recheckGuesses(db: DB): void {
+  if (db.prepare('SELECT 1 FROM turns WHERE compiled=2 LIMIT 1').get()) tx(db, () => dropGuesses(db))
 }
 
 /** Runs fn in one write transaction. Not re-entrant, and fn must be synchronous. */

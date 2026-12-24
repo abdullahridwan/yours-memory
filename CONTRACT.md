@@ -87,7 +87,7 @@ Entry point. One daemon per data folder: take a lock, listen, then write daemon.
 
 ### src/server.ts
 `createServer(ctx): http.Server`, node:http only, binds 127.0.0.1. Tries DEFAULT_PORT then the next 9. `ctx = { db, embedder, checker, status(): Status, onActivity(): void, ingest(): Promise<void>, stop(): void }`.
-Security: Host must be 127.0.0.1 or localhost with our port; every `/api` call needs a bearer credential: the token file's value, or the session key a page gets from `POST /api/session`; mutations also need `Content-Type: application/json` and, if Origin is sent, our own origin. No CORS headers. Body limit 256 KB. Constant-time token comparison. CSP `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'`. `yours ui` opens `/#code=<code>` with a one-time code from `POST /api/link`; there are no cookies. Static files from `dist/ui`, no path traversal.
+Security: Host must be 127.0.0.1 or localhost with our port; every `/api` call needs a bearer credential: the token file's value, or the page key from `POST /api/session`, derived from the token so it survives restarts; mutations also need `Content-Type: application/json` and, if Origin is sent, our own origin. No CORS headers. Body limit 256 KB. Constant-time token comparison. CSP `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'`. `yours ui` opens `/#code=<code>` with a one-time code from `POST /api/link`; there are no cookies. Static files from `dist/ui`, no path traversal.
 
 | Route | Body or query | Returns |
 |---|---|---|

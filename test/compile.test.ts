@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { CUE, compilePending, isApproval, lastCheckError, splitStatements } from '../src/compile.ts'
-import { openDb } from '../src/db.ts'
+import { openDb, recheckGuesses } from '../src/db.ts'
 import type { DB } from '../src/db.ts'
 import { createItem, deleteItem, listConflicts, listItems, restoreItem, updateItem } from '../src/items.ts'
 import type { CheckInput, Checker, Embedder } from '../src/types.ts'
@@ -181,6 +181,39 @@ test('checker off: strict patterns only, unchecked, close pairs become conflicts
   assert.equal(items.length, 2)
   assert.ok(items.every(i => !i.checked && i.status === 'active' && i.kind === 'rule'))
   assert.equal(listConflicts(db).length, 1)
+})
+
+test('checker off: one-off requests are not saved as decisions', async () => {
+  const db = fresh()
+  const off: Checker = { mode: 'off', check: () => Promise.reject(new Error('not called')) }
+  const kept = ['Use pnpm, not yarn.', 'We are switching to postgres.', "let's go with Paddle for payments", 'never add a co-author line in this repo',
+    'use mermaid JS for diagrams', 'use inter not satoshi then:']
+  const dropped = ['use this code', 'use the dark side bar in this as well', 'use the design canvas pls and build', 'Use those files as they are.',
+    'use ur canvas to make it better using html css', "Don't redraw or restyle them.", 'You must comply with our [Policies](https://example.com/p)',
+    'use coase again to find free museum tickets', 'use a new screenshot for me']
+  for (const [i, text] of [...kept, ...dropped].entries()) turn(db, text, i + 1)
+  await run(db, off)
+  assert.deepEqual(active(db), [...kept].sort())
+})
+
+test('messages judged while the checker was off are judged again once it is on', async () => {
+  const db = fresh()
+  const off: Checker = { mode: 'off', check: () => Promise.reject(new Error('not called')) }
+  turn(db, 'Always use tabs.', 1)
+  turn(db, 'Always use pnpm.', 2)
+  turn(db, 'You should keep spaces from now on instead.', 3)
+  await run(db, off)
+  const pnpm = listItems(db).find(i => i.quote.includes('pnpm'))!
+  deleteItem(db, pnpm.id)
+  recheckGuesses(db)
+  assert.equal(listItems(db).length, 0)
+  await run(db)
+  assert.deepEqual(active(db), ['You should keep spaces from now on instead.'])
+  assert.ok(listItems(db).every(i => i.checked))
+  const f = fake()
+  recheckGuesses(db)
+  await run(db, f.checker)
+  assert.equal(f.calls.length, 0)
 })
 
 test('a short approval gives a decision, never a rule', async () => {

@@ -45,7 +45,7 @@ The first run reads the last 14 days.
 
 ## What leaves your computer
 
-- **To Anthropic:** short statements you typed that look like rules or decisions, plus similar rules and decisions saved earlier, to compare them with, and at most a short tail of the reply you approved. They are sent through your own Claude account to check whether a new statement replaces an old one. If you have set `ANTHROPIC_API_KEY`, that key is used and billed instead, and `ANTHROPIC_BASE_URL`, if set, decides which address they go to. To turn this off, run `node dist/cli.js init --local-only`; the choice is remembered. `init --checks` turns it back on. Yours then matches only clearly worded rules and decisions, marks them unconfirmed and leaves close cases for you to settle.
+- **To Anthropic:** short statements you typed that look like rules or decisions, plus similar rules and decisions saved earlier, to compare them with, and at most a short tail of the reply you approved. They are sent through your own Claude account to check whether a new statement replaces an old one. If you have set `ANTHROPIC_API_KEY`, that key is used and billed instead, and `ANTHROPIC_BASE_URL`, if set, decides which address they go to. To turn this off, run `node dist/cli.js init --local-only`; the choice is remembered. While it is off, Yours saves only clearly worded rules and decisions, marks them unconfirmed and leaves close cases for you to settle. `init --checks` turns it back on and judges those messages again.
 - **From huggingface.co:** a one time download of a small language model (`Xenova/all-MiniLM-L6-v2`). It runs on your computer.
 
 The briefing itself becomes part of your session, so the AI tool you use sends it to its own provider along with your messages.

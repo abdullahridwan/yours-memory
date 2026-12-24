@@ -1,5 +1,5 @@
 // Local HTTP API and the Control Room's static files. Binds to 127.0.0.1 only.
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer as createHttp } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
@@ -15,7 +15,7 @@ import { readToken } from './lifecycle.ts'
 import { createWorkspace, deleteWorkspace, listProjects, listWorkspaces, updateWorkspace } from './projects.ts'
 import { redact } from './redact.ts'
 import { AGENTS } from './types.ts'
-import type { BriefRequest, Checker, Embedder, Status, TimelineEntry } from './types.ts'
+import type { BriefRequest, Checker, Embedder, ItemView, Status, TimelineEntry } from './types.ts'
 
 export interface Ctx {
   db: DB
@@ -120,13 +120,20 @@ function briefRequest(b: Body): BriefRequest {
   }
 }
 
-function searchTurns(db: DB, q: string, projectId: number | null): TimelineEntry[] {
+/** The same set a briefing in that project draws from. */
+function itemsFor(db: DB, pid: number | undefined, status?: (typeof STATUSES)[number]): ItemView[] {
+  const items = listItems(db, { status })
+  const group = pid === undefined ? null : projectGroup(db, pid)
+  return group ? items.filter((i) => i.scope === 'everywhere' || group.includes(i.projectId ?? -1)) : items
+}
+
+function searchTurns(db: DB, q: string, group: number[] | null, agent: string | null): TimelineEntry[] {
   const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`
   return db.prepare(`SELECT t.id, t.agent, t.session_id sessionId, t.role, t.text, t.created_at createdAt,
       t.project_id projectId, p.name projectName
     FROM turns t LEFT JOIN projects p ON p.id = t.project_id
-    WHERE t.role IN ('user','agent') AND t.text LIKE ?1 ESCAPE '\\' AND (?2 IS NULL OR t.project_id = ?2)
-    ORDER BY t.created_at DESC LIMIT 50`).all(like, projectId) as unknown as TimelineEntry[]
+    WHERE t.role IN ('user','agent') AND t.text LIKE ?1 ESCAPE '\\' AND (?2 IS NULL OR t.project_id IN (SELECT value FROM json_each(?2))) AND (?3 IS NULL OR t.agent = ?3)
+    ORDER BY t.created_at DESC LIMIT 50`).all(like, group && JSON.stringify(group), agent) as unknown as TimelineEntry[]
 }
 
 async function preview(ctx: Ctx, projectId: number | null): Promise<{ text: string }> {
@@ -164,10 +171,7 @@ async function api(ctx: Ctx, method: string, path: string, query: URLSearchParam
     case 'GET items': {
       const status = query.get('status')
       const pid = qProject()
-      const items = listItems(db, { status: status ? oneOf(status, STATUSES, 'status') : undefined })
-      // The same set a briefing in that project draws from.
-      const group = pid === undefined ? null : projectGroup(db, pid)
-      return { items: group ? items.filter((i) => i.scope === 'everywhere' || group.includes(i.projectId ?? -1)) : items }
+      return { items: itemsFor(db, pid, status ? oneOf(status, STATUSES, 'status') : undefined) }
     }
     case 'POST items': return createItem(db, {
       projectId: body.projectId === null ? null : project(db, posInt(body.projectId, 'projectId')),
@@ -215,9 +219,10 @@ async function api(ctx: Ctx, method: string, path: string, query: URLSearchParam
       const pid = qProject()
       if (!q) return { items: [], entries: [] }
       const needle = q.toLowerCase()
+      const agent = query.get('agent')
       return {
-        items: listItems(db, { projectId: pid }).filter((i) => i.text.toLowerCase().includes(needle)).slice(0, 50),
-        entries: searchTurns(db, q, pid ?? null),
+        items: itemsFor(db, pid).filter((i) => i.text.toLowerCase().includes(needle)).slice(0, 50),
+        entries: searchTurns(db, q, pid === undefined ? null : projectGroup(db, pid), agent ? oneOf(agent, AGENTS, 'agent') : null),
       }
     }
     case 'GET preview': return preview(ctx, qProject() ?? null)
@@ -250,7 +255,8 @@ async function serveFile(res: ServerResponse, root: string, rawPath: string) {
 export function createServer(ctx: Ctx, startPort = DEFAULT_PORT): Server {
   const token = readToken()
   // The page trades a one-time code for this and keeps it in its own tab. No cookies: those are shared with every other local web app.
-  const session = randomBytes(32).toString('hex')
+  // Made from the token, so an open page keeps working after the background process restarts.
+  const session = createHmac('sha256', token).update('control room').digest('hex')
   /** Codes for sign-in links, so the token stays out of addresses and process lists. Each works once. */
   const codes = new Map<string, number>()
   const useCode = (code: string) => {

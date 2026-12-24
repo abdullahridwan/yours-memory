@@ -106,7 +106,7 @@ test('rejects a wrong Host, a foreign Origin and bad tokens', async () => {
 })
 
 const anon = { authorization: undefined }
-test('a one-time code buys a key that works for this run only, without cookies', async () => {
+test('a one-time code buys a key that survives a restart, without cookies', async () => {
   assert.equal((await call('POST', '/api/link', {}, anon)).status, 401)
   const { code } = (await call('POST', '/api/link', {})).body
   assert.match(code, /^[0-9a-f]{64}$/)
@@ -126,7 +126,7 @@ test('a one-time code buys a key that works for this run only, without cookies',
   assert.equal((await call('DELETE', '/api/items/1', undefined, { 'content-type': undefined })).status, 400)
   const next = createServer(ctx, randomPort())
   const nextPort = await listen(next)
-  assert.equal((await fetch(`http://127.0.0.1:${nextPort}/api/status`, { headers: { authorization: `Bearer ${key}` } })).status, 401)
+  assert.equal((await fetch(`http://127.0.0.1:${nextPort}/api/status`, { headers: { authorization: `Bearer ${key}` } })).status, 200)
   next.closeAllConnections()
   next.close()
 })
@@ -139,6 +139,11 @@ test('a project lists its own, its workspace and everywhere items; a proposal ca
   await call('POST', '/api/items', { projectId: 52, text: 'Other rule here' })
   await call('POST', '/api/items', { projectId: 52, text: 'Rule for everything', scope: 'everywhere' })
   const texts = (await call('GET', '/api/items?projectId=50')).body.items.map((i: any) => i.text)
+  assert.equal((await call('GET', '/api/search?q=rule&projectId=50')).body.items.length, 2)
+  db.prepare("INSERT INTO turns(agent, session_id, key, role, text, created_at, project_id, compiled) VALUES('codex','s2','k2','user','violet comet',1,51,1)").run()
+  assert.equal((await call('GET', '/api/search?q=violet&projectId=50')).body.entries.length, 1)
+  assert.equal((await call('GET', '/api/search?q=violet&projectId=52')).body.entries.length, 0)
+  assert.equal((await call('GET', '/api/search?q=violet&agent=claude')).body.entries.length, 0)
   assert.ok(texts.includes('Site rule here') && texts.includes('Rule for everything') && !texts.includes('Other rule here'))
   db.prepare("INSERT INTO items(id, project_id, origin_key, kind, text, quote, status, created_at, updated_at) VALUES(900, 50, 'p', 'rule', 'x', 'x', 'deleted', 1, 1)").run()
   assert.equal((await call('DELETE', '/api/items/900', {})).status, 200)

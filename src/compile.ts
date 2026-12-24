@@ -37,6 +37,16 @@ export function isApproval(text: string): boolean {
 const LEAD = String.raw`^(?:(?:please|also|and|ok|okay|no|actually)[, ]+)*`
 const RULE = new RegExp(`${LEAD}(?:always|never|from now on|do not|don['’]t|you must|we must|must)\\b|\\bmust (?:always|never|not)\\b`, 'i')
 const DECISION = new RegExp(`${LEAD}(?:let['’]?s (?:use|switch|go with)|switch (?:to|from)|we(?:['’]ll| will)? (?:use|switch to|go with|decided)|we(?:['’]re| are) (?:using|switching)|use|go with|decided to|no longer)\\b`, 'i')
+// Without the checker, a one-off request ("use this file", "use the dark one here") must not become a lasting decision.
+const POINTS = /\b(?:this|that|these|those|it|them|here|above|below|attached|ur)\b|https?:/i
+const BARE_USE = new RegExp(`${LEAD}use\\b`, 'i')
+const CHOICE = /\b(?:instead|not|rather than|over)\b|\buse \S+(?: \S+){0,3} for (?!me\b|now\b)\S+/i
+
+function lasting(s: string): boolean {
+  if (POINTS.test(s.replace(/\b(?:in|for|across) this (?:project|repo|repository|app|codebase)\b/gi, ''))) return false
+  if (RULE.test(s)) return true
+  return s.length <= 160 && DECISION.test(s) && (!BARE_USE.test(s) || CHOICE.test(s))
+}
 
 const normal = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').replace(/[.!\s]+$/, '').trim()
 const sha = (s: string) => createHash('sha1').update(s).digest('hex')
@@ -69,7 +79,7 @@ function prepare(db: DB, turn: Row, off: boolean): Job {
     texts = [turn.text.trim()]
   } else {
     texts = splitStatements(turn.text).filter(s => CUE.test(s) && !s.endsWith('?'))
-    if (off) texts = texts.filter(s => RULE.test(s) || DECISION.test(s))
+    if (off) texts = texts.filter(lasting)
   }
   const seen = new Set<string>()
   const exists = db.prepare('SELECT 1 FROM items WHERE origin_key=?')
@@ -393,7 +403,8 @@ async function compile(db: DB, embedder: Embedder, checker: Checker, limit: numb
         if (!now || (result && groupKey(db, now.project_id) !== job.group)) return
         if (result?.ok) applyUser(db, { ...job, turn: now }, result, vecs, off)
         if (now.role === 'user') deadEnd(db, now)
-        db.prepare('UPDATE turns SET compiled=1 WHERE id=?').run(now.id)
+        // 2: judged by patterns only, so it is looked at again once the checker is on.
+        db.prepare('UPDATE turns SET compiled=? WHERE id=?').run(off && now.role === 'user' ? 2 : 1, now.id)
         garbled.delete(now.id)
         compiled++
       })

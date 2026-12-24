@@ -77,7 +77,7 @@ export function listConflicts(db: DB, projectId?: number): Conflict[] {
   const group = projectId === undefined ? null : projectGroup(db, projectId)
   return (db.prepare(`${OPEN} ORDER BY c.created_at DESC, c.id DESC`).all() as Row[]).flatMap(c => {
     const olderItem = getItem(db, c.older_id)!, newerItem = getItem(db, c.newer_id)!
-    if (group && ![olderItem, newerItem].some(i => i.projectId != null && group.includes(i.projectId))) return []
+    if (group && ![olderItem, newerItem].some(i => i.scope === 'everywhere' || (i.projectId != null && group.includes(i.projectId)))) return []
     return [{ id: c.id, olderItem, newerItem, createdAt: c.created_at }]
   })
 }

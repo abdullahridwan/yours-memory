@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { createChecker } from './checker.ts'
 import { compilePending, lastCheckError } from './compile.ts'
 import { DEFAULT_PORT, VERSION, daemonInfoPath, dataDir } from './config.ts'
-import { openDb } from './db.ts'
+import { openDb, recheckGuesses } from './db.ts'
 import type { DB } from './db.ts'
 import { createWorkerEmbedder, modelReady } from './embed.ts'
 import { ingestOnce } from './ingest.ts'
@@ -76,6 +76,7 @@ async function main() {
   const db: DB = openDb()
   const embedder = createWorkerEmbedder()
   const checker = createChecker()
+  if (checker.mode !== 'off') recheckGuesses(db)
   const startedAt = Date.now()
   let port = 0
   let lastActivity = startedAt
