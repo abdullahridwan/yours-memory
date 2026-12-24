@@ -113,13 +113,13 @@ test('a project inside the Antigravity scratch folder counts, its data folders d
     const app = join(home, '.gemini', 'antigravity', 'scratch', 'app')
     mkdirSync(app, { recursive: true })
     mkdirSync(join(home, '.gemini', 'antigravity', 'brain', 'x'), { recursive: true })
-    assert.equal(resolveRoot(app)?.root, realpathSync(app))
+    assert.equal(resolveRoot(app)?.root, realpathSync.native(app))
     assert.equal(resolveRoot(join(home, '.gemini', 'antigravity', 'scratch')), null)
     assert.equal(resolveRoot(join(home, '.gemini', 'antigravity', 'brain', 'x')), null)
     // A repository around the scratch folder does not swallow the projects in it.
     mkdirSync(join(home, '.gemini', '.git'))
     mkdirSync(join(home, '.gemini', 'antigravity', 'scratch', 'two'))
-    assert.equal(resolveRoot(join(home, '.gemini', 'antigravity', 'scratch', 'two'))?.root, realpathSync(join(home, '.gemini', 'antigravity', 'scratch', 'two')))
+    assert.equal(resolveRoot(join(home, '.gemini', 'antigravity', 'scratch', 'two'))?.root, realpathSync.native(join(home, '.gemini', 'antigravity', 'scratch', 'two')))
   } finally {
     if (old === undefined) delete process.env.YOURS_USER_HOME
     else process.env.YOURS_USER_HOME = old
