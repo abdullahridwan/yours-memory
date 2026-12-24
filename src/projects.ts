@@ -36,7 +36,7 @@ function limits() {
   const broad = [home, ...['Desktop', 'Documents', 'Downloads'].map(d => join(home, d)), ...temps, ...made]
   // A home folder that lives in a temp folder (a sandbox) does not make its contents temporary.
   const scratch = temps
-  const data = [claudeDir(), codexDir(), geminiDir(), hermesDir(), dataDir()].map(real)
+  const data = [claudeDir(), codexDir(), geminiDir(), hermesDir(), join(home, '.hermes'), dataDir()].map(real)
   const project = (p: string) => made.some(m => inside(p, m) && fold(p) !== fold(m))
   return {
     broad: (p: string) => dirname(p) === p || broad.some(b => fold(b) === fold(p)),

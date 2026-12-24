@@ -117,7 +117,8 @@ export function detectMode(ignoreSaved = false): CheckerMode {
 
 function killTree(pid: number): void {
   if (process.platform === 'win32') {
-    spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => {})
+    const taskkill = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe')
+    spawn(taskkill, ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => {})
     return
   }
   try { process.kill(-pid, 'SIGKILL') } catch { /* already gone */ }
