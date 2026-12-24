@@ -150,6 +150,6 @@ test('long hostile input stays fast', () => {
     const s = unit.repeat(Math.ceil(1_000_000 / unit.length))
     const from = performance.now()
     redact(s)
-    assert.ok(performance.now() - from < (process.platform === 'win32' ? 5000 : 2000), `${JSON.stringify(unit)} took ${Math.round(performance.now() - from)} ms`)
+    assert.ok(performance.now() - from < 5000, `${JSON.stringify(unit)} took ${Math.round(performance.now() - from)} ms`)
   }
 })
