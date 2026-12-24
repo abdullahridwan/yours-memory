@@ -35,12 +35,12 @@ function limits() {
   const made = ['antigravity', 'antigravity-cli', 'antigravity-ide'].map(d => join(real(geminiDir()), d, 'scratch'))
   const broad = [home, ...['Desktop', 'Documents', 'Downloads'].map(d => join(home, d)), ...temps, ...made]
   // A home folder that lives in a temp folder (a sandbox) does not make its contents temporary.
-  const scratch = temps.filter(t => !inside(home, t))
+  const scratch = temps
   const data = [claudeDir(), codexDir(), geminiDir(), hermesDir(), dataDir()].map(real)
   const project = (p: string) => made.some(m => inside(p, m) && fold(p) !== fold(m))
   return {
     broad: (p: string) => dirname(p) === p || broad.some(b => fold(b) === fold(p)),
-    excluded: (p: string) => dirname(p) === p || broad.some(b => fold(b) === fold(p)) || (!project(p) && [...scratch, ...data].some(d => inside(p, d))),
+    excluded: (p: string) => dirname(p) === p || broad.some(b => fold(b) === fold(p)) || (!project(p) && (scratch.some(d => inside(p, d) && !inside(p, home)) || data.some(d => inside(p, d)))),
   }
 }
 
