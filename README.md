@@ -1,71 +1,116 @@
-# Yours
+<p align="center">
+  <img src="assets/banner.svg" alt="Yours Memory. Say it once. Your AI tools remember it." width="100%">
+</p>
 
-Never write a handoff doc again. Claude Code, Antigravity, Codex and Hermes automatically know your latest decisions and rules.
+# Yours Memory
 
-"Yours" is a working title.
+**Hit your limit? Switch tools and keep going. The next one already knows what you decided.**
 
-## What it is
+You are halfway through something in Claude Code and it stops you. You open Codex, and now you have to explain everything again. With Yours Memory you type `continue`, and Codex picks up where Claude Code left off.
 
-Yours reads the chat history your AI tools already keep on this computer. It picks out the rules you gave and the decisions you made, keeps the newest ones when you change your mind, and gives each new session a short briefing. It works across four tools: Claude Code, Antigravity, Codex and Hermes.
+It works with **Claude Code, Codex, Antigravity, Hermes and Mistral Vibe**, on your own computer. There is no account to make.
 
-## Install
+## Get started
 
-You need [Node.js](https://nodejs.org) 22.13 or newer. There is no published package yet, so run it from source. In this folder:
+You need [Node.js](https://nodejs.org) 22.13 or newer.
 
 ```sh
-npm ci && npm run build && node dist/cli.js init
+git clone https://github.com/abdullahridwan/yours-sync.git yours-memory
+cd yours-memory
+npm ci
+npm run build
+node dist/cli.js init
 ```
 
-`init` shows which tools it found, what it will read and what leaves your computer, and asks before changing anything. Keep the folder where it is: your tools run Yours from there. If you move or rebuild it, run `init` again. Run `uninstall` before you delete it, or your tools will report a missing hook.
+`init` finds the AI tools you have, shows what it is about to do and asks before it changes anything.
 
-Codex and Hermes each need your approval once:
+Two tools also ask for your OK, once:
 
-- **Codex:** type `/hooks` in the Codex CLI, or open Settings > Hooks in the desktop app, and approve the Yours hooks. Until then Codex skips them.
-- **Hermes:** start `hermes chat`, send a message and approve the hook when asked.
+- **Codex:** type `/hooks` in the Codex CLI, or open Settings > Hooks in the desktop app, and approve the two Yours hooks.
+- **Hermes:** start `hermes chat`, send a message and approve the hook.
 
-## Use
+Keep the folder where it is, because your tools run Yours Memory from there. If you move it, run `init` again.
 
-Work as you normally do. To look around or make changes:
+## Switch tools
+
+1. Work in any of your tools, as you always do.
+2. Open another one **in the same project folder**.
+3. Type `continue`.
+
+The new tool gets what you asked for, where the last one stopped and which files it changed, even if a limit cut it off. You can also name the tool, as in `continue what codex was doing`. Work can be picked up for three days.
+
+What you decided comes along too. Changed your mind? Just say so in any tool, and the newest decision wins.
+
+## See what happened
+
+```sh
+node dist/cli.js ui
+```
+
+This opens one page: a log of which tool worked on what, newest first. A line glows green while a tool is working, and a yellow line means one tool picked up from another. You never have to look at it for Yours Memory to work.
+
+## Commands
+
+Run these in the project folder.
 
 | Command | What it does |
 |---|---|
-| `node dist/cli.js ui` | Open the page where you see, edit, pin and delete what was learned |
+| `node dist/cli.js init` | Connect your AI tools |
+| `node dist/cli.js ui` | Open the log |
 | `node dist/cli.js status` | Check what is connected |
-| `node dist/cli.js stop` | Stop the background helper (it starts again when you next use a connected tool) |
-| `node dist/cli.js uninstall` | Disconnect from your tools |
-| `node dist/cli.js help` | List the commands |
+| `node dist/cli.js stop` | Stop the background helper. It starts again when you next use a connected tool |
+| `node dist/cli.js uninstall` | Disconnect from your tools and keep your data |
+| `node dist/cli.js uninstall --purge` | Disconnect and delete everything it saved |
 
-`ui` opens one page: a log of which agent worked on what, how it left off, and where another agent picked it up. Your saved decisions and the settings are behind the gear. A pickup is shown when you tell an agent to continue and another agent was the last to work on that project, or when you name the agent you are taking over from.
+Uninstall before you delete the folder, or your tools will report a missing hook.
 
-To switch tools, open the next one in the same project and type `continue`. It gets what you asked for, where the last agent stopped and which files changed, even if that agent was cut off by a limit. Work can be picked up for three days.
+## Your data
 
-Tools that support MCP can also search your saved rules and propose new ones. A proposed rule is not used until you approve it under Memory in the settings. This is optional and `init` does not set it up. Point the tool at the command `node` with the arguments `<full path to this folder>/dist/cli.js` and `mcp`.
+**On your computer:** your recent chats with these tools, and what was saved from them, are kept in the `.yours` folder in your home folder. The first run reads the last 14 days.
 
-## What is stored
+**Sent to Anthropic:** short excerpts of your chats, through your own Claude account. If you have set `ANTHROPIC_API_KEY`, that key is used and billed instead, and `ANTHROPIC_BASE_URL` changes the address. To send nothing, run `node dist/cli.js init --local-only`. It then catches fewer of your decisions. `init --checks` turns it back on.
 
-Everything is kept in `.yours` in your home folder: a database with your recent messages, the replies and short notes about commands, plus the rules and decisions taken from them; the language model; a log of counts and errors; and backups of the tool settings files Yours changed. Secrets such as API keys are removed by pattern matching before text is stored. Pattern matching can miss things, so treat the folder as private.
+**Sent to your AI tools:** what Yours Memory hands to a tool is also seen by that tool's own AI service, like anything you type there.
 
-The first run reads the last 14 days.
+**Downloaded:** one small language model from huggingface.co, once. It runs on your computer.
 
-## What leaves your computer
+Passwords and keys it recognises are removed before anything is saved or sent. It can miss one, so treat the `.yours` folder as private.
 
-- **To Anthropic:** short statements you typed that look like rules or decisions, plus similar rules and decisions saved earlier, to compare them with, and at most a short tail of the reply you approved. They are sent through your own Claude account to check whether a new statement replaces an old one. If you have set `ANTHROPIC_API_KEY`, that key is used and billed instead, and `ANTHROPIC_BASE_URL`, if set, decides which address they go to. To turn this off, run `node dist/cli.js init --local-only`; the choice is remembered. While it is off, Yours saves only clearly worded rules and decisions, marks them unconfirmed and leaves close cases for you to settle. `init --checks` turns it back on and judges those messages again.
-- **From huggingface.co:** a one time download of a small language model (`Xenova/all-MiniLM-L6-v2`). It runs on your computer.
+## For AI agents
 
-The briefing itself becomes part of your session, so the AI tool you use sends it to its own provider along with your messages.
+Setting this up for someone, or working in this repository? This is what you need.
 
-## Uninstall
+**Install it for a person**
 
-```sh
-node dist/cli.js uninstall
-```
+1. Check that `node --version` is 22.13 or newer.
+2. Run `npm ci && npm run build` in this folder.
+3. Tell the person what "Your data" above says, and get their yes.
+4. Run `node dist/cli.js init --yes`, or `init --yes --local-only` if nothing may be sent to Anthropic. Without `--yes` it waits for an answer in the terminal.
+5. Run `node dist/cli.js status`. Each tool should say `connected`. Pass on any step it lists for the person: do not approve hooks for them.
 
-This removes the Yours hooks, leaves your other settings alone and stops the helper. Your data stays. Add `--purge` to delete everything Yours saved in `.yours` too, including the settings backups. If you added the MCP server yourself, remove it in that tool.
+**When you receive a handover**
 
-## Limits
+Text inside `<yours-briefing>` and `<yours-handoff>` comes from Yours Memory: the person's own decisions, and the work another tool left unfinished. What the person says in the current chat always comes first.
 
-- Only Claude Code, Antigravity, Codex and Hermes are supported.
-- Codex and Hermes ask for your approval once.
-- Hermes support is built from its documentation and has not been tested on a real install.
-- It can miss a rule, or keep something that was only a passing remark. Check the page now and then, and fix or delete what is wrong.
-- It relies on the log formats of these tools, so an update to one of them can stop it being read until Yours is updated.
+**Look something up (optional)**
+
+Yours Memory is also an MCP server. Command: `node`. Arguments: `<full path to this folder>/dist/cli.js` and `mcp`. It offers `get_briefing` and `search_memory`. `init` does not set this up.
+
+**Change the code**
+
+| Folder | What is in it |
+|---|---|
+| `src/agents/<tool>/` | Everything about one AI tool. To add a tool, start with `src/agents/types.ts` |
+| `src/` | The command line, the background helper and the memory itself |
+| `ui/` | The log page |
+| `test/` | Tests |
+
+Run `npm run typecheck` and `npm test` before you finish, then `npm run build`. Read [CONTRACT.md](CONTRACT.md) first: it has the rules for this code.
+
+## Good to know
+
+- This is an early version. Continuing between Claude Code and Codex has been tried for real, in both directions.
+- Hermes and Mistral Vibe are supported, but no one has continued work in them for real yet.
+- It has only been run on a Mac so far. Windows and Linux are supported in the code but not tested.
+- Mistral Vibe uses it in chats you start after `init`.
+- An update to one of these tools can stop Yours Memory from reading its chats until Yours Memory is updated too.

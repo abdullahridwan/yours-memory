@@ -1,7 +1,10 @@
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
-import { claudeDir, codexDir, dataDir, geminiDir, hermesDir, userHome } from './config.ts'
+import { madeProjects } from './agents/antigravity/settings.ts'
+import { AGENTS } from './agents/index.ts'
+import { SETTINGS } from './agents/settings.ts'
+import { dataDir, userHome } from './config.ts'
 import { tx } from './db.ts'
 import type { DB } from './db.ts'
 import type { Project, Workspace } from './types.ts'
@@ -32,11 +35,11 @@ function limits() {
   const home = real(userHome())
   const temps = [tmpdir(), ...(win ? [] : ['/tmp', '/var/tmp', '/var/folders'])].map(real)
   // Antigravity keeps the projects it creates here, so each folder inside is a real project.
-  const made = ['antigravity', 'antigravity-cli', 'antigravity-ide'].map(d => join(real(geminiDir()), d, 'scratch'))
+  const made = madeProjects().map(real)
   const broad = [home, ...['Desktop', 'Documents', 'Downloads'].map(d => join(home, d)), ...temps, ...made]
   // A home folder that lives in a temp folder (a sandbox) does not make its contents temporary.
   const scratch = temps
-  const data = [claudeDir(), codexDir(), geminiDir(), hermesDir(), join(home, '.hermes'), dataDir()].map(real)
+  const data = [...AGENTS.map(a => SETTINGS[a].home()), join(home, '.hermes'), dataDir()].map(real)
   const project = (p: string) => made.some(m => inside(p, m) && fold(p) !== fold(m))
   return {
     broad: (p: string) => dirname(p) === p || broad.some(b => fold(b) === fold(p)),

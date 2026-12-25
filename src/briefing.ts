@@ -1,6 +1,7 @@
 // Also bundled into the hook, so nothing here may import embed.ts (it pulls in onnxruntime).
 import { projectGroup, toItemView, tx } from './db.ts'
 import type { DB } from './db.ts'
+import { SETTINGS } from './agents/settings.ts'
 import { describeWork, line, spotOf, sourceOf } from './handoff.ts'
 import { isPickup, readWork } from './log.ts'
 import type { Work } from './log.ts'
@@ -170,7 +171,7 @@ export async function buildBriefing(db: DB, req: BriefRequest, opts: { embedder?
   const moved = source?.place != null && source.place !== (project === null ? null : work().places.top(project))
   const group = projectGroup(db, moved ? source!.place! : project)
   const entries = load(db, group)
-  const full = req.moment === 'session' || agent === 'hermes' || moved
+  const full = req.moment === 'session' || !SETTINGS[agent].events.some(([, moment]) => moment === 'session') || moved
   let chosen: ItemView[]
   let notice = ''
   let allTold = true

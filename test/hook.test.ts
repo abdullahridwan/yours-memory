@@ -108,11 +108,21 @@ test('each agent gets its exact JSON from the daemon', async () => {
   assert.equal(seen.at(-1).reset, false)
 })
 
+test('vibe gets its own JSON, and nothing when there is nothing to say', async () => {
+  await daemon({ text: 'T', itemIds: [1] })
+  for (const moment of ['session', 'prompt'] as const) {
+    const out = JSON.parse(await runHook('vibe', moment, input({ prompt: 'p', source: 'startup' })))
+    assert.deepEqual(out.hook_specific_output, { additional_context: 'T' })
+    assert.equal(typeof out.system_message, 'string')
+  }
+})
+
 test('empty text is neutral', async () => {
   await daemon({ text: '', itemIds: [] })
   assert.equal(await runHook('claude', 'session', input()), '')
   assert.equal(await runHook('antigravity', 'session', anti()), '{}')
   assert.equal(await runHook('hermes', 'prompt', input()), '{}')
+  assert.equal(await runHook('vibe', 'prompt', input({ prompt: 'p' })), '')
 })
 
 test('bad input and INTERNAL_ENV are neutral', async () => {

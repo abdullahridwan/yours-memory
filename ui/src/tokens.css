@@ -29,6 +29,11 @@
   --warn-text: #7A4A00;
   --warn-bg: #FFF4D6;
 
+  /* Work going on right now. */
+  --live: #2CB552;
+  --live-text: #10742F;
+  --live-glow: 44 181 82;
+
   --font: 'Inter Variable', -apple-system, 'Segoe UI', sans-serif;
   --font-code: 'SF Mono', Menlo, Consolas, monospace;
 
@@ -65,5 +70,7 @@
     --danger-bg: #331D1B;
     --warn-text: #FFD27A;
     --warn-bg: #322711;
+    --live: #52CC71;
+    --live-text: #7EE296;
   }
 }

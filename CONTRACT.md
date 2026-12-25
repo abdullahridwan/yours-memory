@@ -1,6 +1,6 @@
 # Build contract
 
-Yours reads the session logs of Claude Code, Antigravity, Codex and Hermes, works out the user's current rules and decisions, and injects a short briefing into every new session of any of them. "Yours" is a working title: user-visible names come from `APP` in `src/config.ts` where practical.
+Yours reads the session logs of Claude Code, Antigravity, Codex, Hermes and Mistral Vibe, works out the user's current rules and decisions, and injects a short briefing into every new session of any of them. "Yours" is a working title: user-visible names come from `APP` in `src/config.ts` where practical.
 
 `src/types.ts`, `src/config.ts`, `src/db.ts`, `package.json` and the tsconfigs are FROZEN. If one blocks you, do not edit it: work around it and say so in your report.
 
@@ -18,9 +18,9 @@ Yours reads the session logs of Claude Code, Antigravity, Codex and Hermes, work
 
 ## Modules and exports
 
-### src/sources/{claude,antigravity,codex,hermes}.ts
-`export const source: Source`. `src/sources/index.ts` exports `SOURCES: Source[]` in AGENTS order (owner: ingest).
-Shared by the readers: `src/sources/text.ts` (owner: claude reader):
+### src/agents
+One folder per tool (claude, antigravity, codex, hermes, vibe), each with `info.ts` (names), `settings.ts` (where its files are, what our hook looks like in them), `hook.ts` (what it sends our hook and expects back) and `chats.ts` (reads its log); `types.ts` describes them. hermes and vibe also have a `format.ts` for editing YAML and TOML. The files next to the folders are the registries. `src/agents/chats.ts` exports `SOURCES: Source[]` in AGENTS order.
+Shared by the readers: `src/agents/shared/text.ts`:
 - `cleanUserText(s: string): string` strips anything the person did not type: `<system-reminder>`, `<pasted_content ...>` blocks, `<command-*>`, `<local-command-*>`, `<task-notification>`, `<agent-message>`, `<ci-monitor-event>`, `<ADDITIONAL_METADATA>`, `<environment_context>`, `<user_instructions>`, `<INSTRUCTIONS>`, `[Image ...]` markers, and unwraps `<USER_REQUEST>`. Unclosed blocks are stripped to the end. Also strips the Yours briefing (`<yours-briefing>...</yours-briefing>`).
 - `readLines(path, fromByte): Promise<{ lines: { text: string; start: number }[]; next: number }>` complete lines only; `next` is the byte after the last newline; if the file shrank below fromByte, restart at 0. Stream it: files can be hundreds of MB.
 - `tail(s, n)`, `head(s, n)` safe string clipping.
@@ -71,11 +71,12 @@ User actions, each sets user_locked=1 and updated_at:
 - Format: wrapped in `<yours-briefing>` tags, one short intro line saying these are the user's own current rules and decisions gathered from their AI tools, and that the user's messages in this session take priority. Sections RULES, DECISIONS, KNOWN FAILED ATTEMPTS. Each decision shows date and tool, for example `(Dec 20, Codex)`, and `replaces: "..."` when it superseded something. Unchecked items are marked `(unconfirmed)`. Item text is collapsed to one line and cannot close the wrapper tag. Last come up to 3 lines `[Just said (pending check): "..." (2 min ago, Codex)]` (`Said earlier` after an hour): cue statements from uncompiled messages of the last 24 hours in the same projectGroup, from other sessions only, each told once per session.
 
 ### src/hook.ts (own bundle `dist/hook.js`, must load fast: no onnxruntime, no yaml, no server import)
-`saidonce hook <agent> <session|prompt>` reads JSON on stdin and prints that agent's JSON. Exports `runHook(agent, moment, stdin: string): Promise<string>`.
+`yours-memory hook <agent> <session|prompt>` reads JSON on stdin and prints that agent's JSON. Exports `runHook(agent, moment, stdin: string): Promise<string>`.
 - Exits silently with the agent's neutral output on ANY error or when INTERNAL_ENV is set, exit code always 0, never blocks a prompt, hard limit 2.5 s.
 - Asks the daemon first (`POST /api/brief`, 1.8 s timeout), else builds from the database directly without embeddings, and starts the daemon in the background through `ensureDaemon()` from `src/lifecycle.ts`.
 - claude and codex: `{"hookSpecificOutput":{"hookEventName":"SessionStart"|"UserPromptSubmit","additionalContext":"..."}}`, nothing at all when empty. stdin has session_id, cwd, source, prompt. source `compact` or `clear` means reset.
 - antigravity: events SessionStart and PreInvocation. stdin camelCase: conversationId, workspacePaths, cwd, lastUserInput, invocationNum. PreInvocation only acts when invocationNum is 0. Output `{"injectSteps":[{"systemMessage":{"systemMessage":"..."}}]}` or `{}`; any unknown key invalidates it.
+- vibe: session_start and pre_agent. stdin session_id, cwd, prompt. Output `{"system_message":"...","hook_specific_output":{"additional_context":"..."}}` or nothing; anything else is shown as an error.
 - hermes: pre_llm_call only. stdin session_id, cwd, extra.user_message. Output `{"context":"..."}` or `{}`.
 
 ### src/lifecycle.ts
@@ -87,7 +88,7 @@ Entry point. One daemon per data folder: take a lock, listen, then write daemon.
 
 ### src/server.ts
 `createServer(ctx): http.Server`, node:http only, binds 127.0.0.1. Tries DEFAULT_PORT then the next 9. `ctx = { db, embedder, checker, status(): Status, onActivity(): void, ingest(): Promise<void>, stop(): void }`.
-Security: Host must be 127.0.0.1 or localhost with our port; every `/api` call needs a bearer credential: the token file's value, or the page key from `POST /api/session`, derived from the token so it survives restarts; mutations also need `Content-Type: application/json` and, if Origin is sent, our own origin. No CORS headers. Body limit 256 KB. Constant-time token comparison. CSP `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'`. `saidonce ui` opens `/#code=<code>` with a one-time code from `POST /api/link`; there are no cookies. Static files from `dist/ui`, no path traversal.
+Security: Host must be 127.0.0.1 or localhost with our port; every `/api` call needs a bearer credential: the token file's value, or the page key from `POST /api/session`, derived from the token so it survives restarts; mutations also need `Content-Type: application/json` and, if Origin is sent, our own origin. No CORS headers. Body limit 256 KB. Constant-time token comparison. CSP `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'`. `yours-memory ui` opens `/#code=<code>` with a one-time code from `POST /api/link`; there are no cookies. Static files from `dist/ui`, no path traversal.
 
 | Route | Body or query | Returns |
 |---|---|---|
@@ -116,13 +117,13 @@ Errors: `{ error: string }` with 400, 401, 403, 404, 413 or 500.
 - `detectAgents(): Agent[]`, `installHooks(agents: Agent[]): InstallResult[]`, `uninstallHooks(): InstallResult[]`, `agentStatuses(db): AgentStatus[]`; `InstallResult = { agent: Agent; ok: boolean; changed: boolean; file: string; note: string | null }`.
 - Command: `"<process.execPath>" "<abs path to dist/hook.js>" <agent> <moment>`, quoted for sh, cmd and PowerShell as each agent needs. Our entries are recognised by the `hook.js` path plus agent argument, so install is idempotent and uninstall removes only ours.
 - Every edit: parse, back up the original into backupDir() with a timestamp, write a temp file beside it, rename, preserve other hooks, unknown keys, indentation and file mode. If the file does not parse, change nothing and report it. Follow symlinks instead of replacing them.
-- claude `settings.json`: SessionStart, UserPromptSubmit (timeout 5). codex `hooks.json`: same two events, note that Codex skips them until the user approves them with /hooks. antigravity `~/.gemini/config/hooks.json`: named hook `yours` with SessionStart and PreInvocation flat handler lists. hermes `config.yaml`: `hooks.pre_llm_call`, edited with the `yaml` Document API so comments survive; never set hooks_auto_accept or write its allowlist, note that Hermes asks once for approval.
+- claude `settings.json`: SessionStart, UserPromptSubmit (timeout 5). codex `hooks.json`: same two events, note that Codex skips them until the user approves them with /hooks. antigravity `~/.gemini/config/hooks.json`: named hook `yours` with SessionStart and PreInvocation flat handler lists. hermes `config.yaml`: `hooks.pre_llm_call`, edited with the `yaml` Document API so comments survive; never set hooks_auto_accept or write its allowlist, note that Hermes asks once for approval. vibe `~/.vibe/hooks.toml` (or `VIBE_HOME`): two `[[hooks]]` blocks, edited as text so the rest of the file stays as it was.
 
 ### src/mcp.ts
-`runMcp(): Promise<void>` stdio JSON-RPC (newline-delimited): tools `get_briefing`, `search_memory`, `pin_rule`. Reads through the daemon with a direct database fallback. `pin_rule` description says to use it only when the user asks. Exports `handleMessage(msg): Promise<object | null>` for tests.
+`runMcp(): Promise<void>` stdio JSON-RPC (newline-delimited): tools `get_briefing`, `search_memory`. Reads through the daemon with a direct database fallback. `pin_rule` description says to use it only when the user asks. Exports `handleMessage(msg): Promise<object | null>` for tests.
 
 ### src/cli.ts
-`saidonce init | ui | status | uninstall [--purge] | stop | mcp | hook | help`. Plain friendly output, no jargon, exit codes. `init`: find agents, say plainly what will be read, what is stored and what is sent to Anthropic, ask to continue (skip with `--yes`), download the model with progress, install hooks, start the daemon, print per-agent results and any approval step. `ui`: ensure the daemon, open `http://127.0.0.1:<port>/#code=<code>` in the browser per OS and also print the address. `uninstall`: remove hooks, stop the daemon, keep data unless `--purge`.
+`yours-memory init | ui | status | uninstall [--purge] | stop | mcp | hook | help`. Plain friendly output, no jargon, exit codes. `init`: find agents, say plainly what will be read, what is stored and what is sent to Anthropic, ask to continue (skip with `--yes`), download the model with progress, install hooks, start the daemon, print per-agent results and any approval step. `ui`: ensure the daemon, open `http://127.0.0.1:<port>/#code=<code>` in the browser per OS and also print the address. `uninstall`: remove hooks, stop the daemon, keep data unless `--purge`.
 
 ### ui/
 Vite, React, Inter. Talks only to the routes above.

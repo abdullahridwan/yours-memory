@@ -1,9 +1,8 @@
 // Shared contract. Every module codes against these types. Times are epoch milliseconds.
-export type Agent = 'claude' | 'antigravity' | 'codex' | 'hermes'
-export const AGENTS: Agent[] = ['claude', 'antigravity', 'codex', 'hermes']
-export const AGENT_LABEL: Record<Agent, string> = {
-  claude: 'Claude Code', antigravity: 'Antigravity', codex: 'Codex', hermes: 'Hermes',
-}
+import type { Agent } from './agents/index.ts'
+
+export { AGENTS, AGENT_LABEL } from './agents/index.ts'
+export type { Agent }
 
 export type Role = 'user' | 'agent' | 'tool'
 

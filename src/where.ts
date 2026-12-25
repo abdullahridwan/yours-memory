@@ -1,6 +1,7 @@
 // Which project a stretch of work was really about. An agent is often opened in one folder and works in another,
 // so the files in its commands and edits count, and the folder it was opened in only fills the gaps.
 import { existsSync } from 'node:fs'
+import { AGENTS, AGENT_INFO } from './agents/index.ts'
 import { userHome } from './config.ts'
 import type { DB } from './db.ts'
 
@@ -16,9 +17,7 @@ export interface Places {
 
 const win = process.platform === 'win32'
 const plain = (p: string) => (win ? p.replace(/\\+/g, '/').toLowerCase() : p.replace(/\\ /g, ' '))
-/** Codex desktop starts chats without a project in Documents/Codex/<date>/<first words>. */
-const THROWAWAY = /\/documents\/codex\/\d{4}-\d\d-\d\d\/[^/]+$/i
-export const isThrowaway = (root: string) => THROWAWAY.test(root.replaceAll('\\', '/'))
+export const isThrowaway = (root: string) => { const p = root.replaceAll('\\', '/'); return AGENTS.some((a) => AGENT_INFO[a].throwaway?.test(p)) }
 const NAME_CHAR = /[\w-]/
 
 const MOVE = /\bmv (?:-\w+ )*(["']?)([/~][^"';&|\n]*?)\1 (["']?)([/~][^"';&|\n]*?)\3\s*(?=$|[;&|\n])/g
@@ -54,7 +53,7 @@ export function placesOf(db: DB): Places {
     if (old) tops.set(old.id, tops.get(id)!)
   }
   const roots = [...known.map((p): [string, number] => [p.root, p.id]), ...moved].sort((a, b) => b[0].length - a[0].length)
-  const temporary = new Set(known.filter((p) => THROWAWAY.test(p.root)).map((p) => p.id))
+  const temporary = new Set(known.filter((p) => isThrowaway(p.root)).map((p) => p.id))
   const top = (id: number | null) => (id === null ? null : tops.get(id) ?? id)
 
   function named(text: string): number[] {

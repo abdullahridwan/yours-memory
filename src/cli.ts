@@ -3,11 +3,10 @@ import { existsSync, readdirSync, realpathSync, rmdirSync, rmSync, writeFileSync
 import { basename, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { parseArgs } from 'node:util'
-import { APP, COMMAND, VERSION, checksOffPath, dataDir, dbPath, logPath, modelDir } from './config.ts'
+import { checksOffPath, COMMAND, dataDir, dbPath, logPath, modelDir, NAME, VERSION } from './config.ts'
 import { AGENTS, AGENT_LABEL } from './types.ts'
 import type { Agent, HookState, Status } from './types.ts'
 
-const NAME = APP[0].toUpperCase() + APP.slice(1)
 const bold = (s: string) => process.stdout.isTTY && !process.env.NO_COLOR ? `\x1b[1m${s}\x1b[22m` : s
 const say = (s = '') => console.log(s)
 
@@ -101,17 +100,15 @@ async function init(yes: boolean, localOnly: boolean, checks: boolean): Promise<
     return 1
   }
   say(bold(`${NAME} reads the chat history your AI tools already keep on this computer.`))
-  say('It picks out your rules and decisions and tells them to each new session.')
+  say('So you can stop in one tool and continue in another.')
   say()
   say(`Found: ${agents.map(a => AGENT_LABEL[a]).join(', ')}`)
   say()
   say('What happens if you continue:')
   say('  Reads: the last 14 days of chats from these tools.')
   say(`  Stores: everything in ${dataDir()} on this computer.`)
-  say('  Sends to Anthropic: short statements you typed that look like rules or decisions,')
-  say('    plus similar rules and decisions saved earlier, and at most a short tail of the')
-  say('    reply you approved. This goes through your own Claude account, to check whether')
-  say('    a new statement replaces an old one.')
+  say('  Sends to Anthropic: short excerpts of your chats, through your own Claude account.')
+  say('    Passwords and keys it recognises are removed first.')
   say(`    To keep everything on this computer, run: ${command('init --local-only')}`)
   say('  Downloads: a small language model from huggingface.co.')
   say('  Changes: adds a hook to the settings of each tool above (the old file is backed up).')
@@ -154,7 +151,7 @@ async function init(yes: boolean, localOnly: boolean, checks: boolean): Promise<
   const steps = results.flatMap(r => r.ok && r.note ? [r.note] : [])
   if (steps.length) {
     say()
-    say(bold(steps.length > 1 ? 'Two more steps for you' : 'One more step for you'))
+    say(bold(steps.length > 1 ? `${steps.length} more steps for you` : 'One more step for you'))
     for (const step of steps) say(`  ${step}`)
   }
   say()
@@ -289,12 +286,12 @@ async function hook(agent: string, moment: string): Promise<number> {
 function help(): void {
   say(bold(`${NAME} ${VERSION}`))
   say(`${NAME} reads the chat history your AI tools already keep on this computer,`)
-  say('and tells each new session your current rules and decisions.')
+  say('so you can stop in one and continue in another.')
   say()
   say(`Usage: ${command('<command>')}`)
   say('  init                Set up (asks before changing anything; --yes skips the question)')
   say('                      --local-only: never send anything to Anthropic (--checks turns it back on)')
-  say('  ui                  Open the page where you see and edit what was learned')
+  say('  ui                  Open the page that shows what each tool worked on')
   say('  status              Check that everything is connected')
   say('  stop                Stop the background helper')
   say('  uninstall           Disconnect from your AI tools (--purge also deletes your data)')

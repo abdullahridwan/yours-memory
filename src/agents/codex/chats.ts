@@ -2,9 +2,9 @@ import { createReadStream } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import { basename, isAbsolute, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
-import { codexDir } from '../config.ts'
-import type { RawTurn, ReadResult, Source, SourceUnit } from '../types.ts'
-import { cleanUserText, eachLine, safeHead, safeTail } from './text.ts'
+import type { RawTurn, ReadResult, Source, SourceUnit } from '../../types.ts'
+import { cleanUserText, eachLine, safeHead, safeTail } from '../shared/text.ts'
+import { settings } from './settings.ts'
 
 type Obj = Record<string, any>
 type Call = { key: string; text: string; paths: string[]; createdAt: number; cwd: string | null }
@@ -20,7 +20,7 @@ const parse = (s: string): any => { try { return JSON.parse(s) } catch { return 
 async function files(): Promise<string[]> {
   const out: string[] = []
   for (const root of ROOTS) {
-    const dir = join(codexDir(), root)
+    const dir = join(settings.home(), root)
     const names = await readdir(dir, { recursive: true }).catch(() => [] as string[])
     for (const n of names) if (n.endsWith('.jsonl')) out.push(join(dir, n))
   }

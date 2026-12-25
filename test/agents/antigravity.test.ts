@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { source } from '../src/sources/antigravity.ts'
+import { source } from '../../src/agents/antigravity/chats.ts'
 
 let home = ''
 beforeEach(() => {

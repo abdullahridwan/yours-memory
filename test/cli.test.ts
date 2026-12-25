@@ -49,7 +49,7 @@ test('purge deletes our files and nothing else', () => {
   mkdirSync(join(data, 'models', 'all-MiniLM-L6-v2'), { recursive: true })
   mkdirSync(join(data, 'backups'))
   writeFileSync(join(data, 'daemon.log'), '')
-  assert.match(run('uninstall', '--purge').stdout, /No Yours data was found/)
+  assert.match(run('uninstall', '--purge').stdout, /No Yours Memory data was found/)
   for (const f of ['yours.db', 'yours.db-wal', 'token', 'mine.txt']) writeFileSync(join(data, f), '')
   assert.equal(run('uninstall', '--purge').status, 0)
   assert.deepEqual(readdirSync(data), ['mine.txt'])

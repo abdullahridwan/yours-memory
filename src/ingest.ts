@@ -22,7 +22,7 @@ export function ingestOnce(db: DB, opts: { sinceMs?: number; sources?: Source[] 
 
 async function ingest(db: DB, opts: { sinceMs?: number; sources?: Source[] }): Promise<Result> {
   const since = opts.sinceMs ?? Date.now() - IMPORT_DAYS * 86_400_000
-  const sources = opts.sources ?? (await import('./sources/index.ts')).SOURCES
+  const sources = opts.sources ?? (await import('./agents/chats.ts')).SOURCES
   const turns: RawTurn[] = []
   const done: Done[] = []
   const known = db.prepare('SELECT cursor, mtime, size FROM cursors WHERE agent=? AND unit=?')

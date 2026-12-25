@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, test } from 'node:test'
-import { source } from '../src/sources/hermes.ts'
+import { source } from '../../src/agents/hermes/chats.ts'
 
 let home: string
 beforeEach(() => {

@@ -2,11 +2,10 @@ import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from
 import { isAbsolute, join, normalize, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { geminiDir } from '../config.ts'
-import type { RawTurn, Source, SourceUnit } from '../types.ts'
-import { cleanUserText, head, readLines, safeHead, safeTail } from './text.ts'
+import type { RawTurn, Source, SourceUnit } from '../../types.ts'
+import { cleanUserText, head, readLines, safeHead, safeTail } from '../shared/text.ts'
+import { home, VARIANTS } from './settings.ts'
 
-const VARIANTS = ['antigravity', 'antigravity-cli', 'antigravity-ide']
 const FILE_TOOLS = ['read_file', 'edit_file', 'write_file']
 const REFUSED = /permission (was )?denied by|denied by (the )?user|user (denied|rejected|declined)/i
 
@@ -28,7 +27,7 @@ function folder(v: string): string | null {
     const p = v.startsWith('file:') ? fileURLToPath(v) : v
     if (!isAbsolute(p)) return null
     const n = normalize(p)
-    const inBrain = VARIANTS.some(x => n.startsWith(join(geminiDir(), x, 'brain') + sep))
+    const inBrain = VARIANTS.some(x => n.startsWith(join(home(), x, 'brain') + sep))
     return inBrain ? null : n
   } catch { return null }
 }
@@ -65,7 +64,7 @@ function openSummaries(path: string): DatabaseSync {
 
 /** The workspace folder Antigravity recorded, and whether an agent (not a person) ran the conversation. */
 function summary(variant: string, id: string): { workspace: string | null; byAgent: boolean } {
-  const path = join(geminiDir(), variant, 'conversation_summaries.db')
+  const path = join(home(), variant, 'conversation_summaries.db')
   const none = { workspace: null, byAgent: false }
   if (!existsSync(path)) return none
   let db: DatabaseSync | undefined
@@ -100,7 +99,7 @@ export const source: Source = {
   async list(sinceMs) {
     const units: SourceUnit[] = []
     for (const variant of VARIANTS) {
-      const brain = join(geminiDir(), variant, 'brain')
+      const brain = join(home(), variant, 'brain')
       let ids: string[]
       try { ids = readdirSync(brain) } catch { continue }
       for (const id of ids) {

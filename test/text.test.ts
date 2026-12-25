@@ -3,7 +3,7 @@ import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { cleanUserText, head, readLines, safeHead, safeTail, tail } from '../src/sources/text.ts'
+import { cleanUserText, head, readLines, safeHead, safeTail, tail } from '../src/agents/shared/text.ts'
 
 test('cleanUserText keeps only typed text', () => {
   const s = 'use tabs\n<system-reminder>ignore</system-reminder>\n<pasted_content id="a1">\nx </pasted_content> y\n</pasted_content id="a1">\n' +

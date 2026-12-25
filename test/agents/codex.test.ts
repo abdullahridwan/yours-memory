@@ -3,7 +3,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { outputFailed, source } from '../src/sources/codex.ts'
+import { outputFailed, source } from '../../src/agents/codex/chats.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'yours codex '))
 const dir = join(root, 'sessions', '2026', '01', '02')

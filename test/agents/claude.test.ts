@@ -3,7 +3,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { source } from '../src/sources/claude.ts'
+import { source } from '../../src/agents/claude/chats.ts'
 
 let dir = ''
 let file = ''

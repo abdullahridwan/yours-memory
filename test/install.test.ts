@@ -4,13 +4,14 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, test } from 'node:test'
+import { parse as parseToml } from 'smol-toml'
 import { parse } from 'yaml'
 import { openDb } from '../src/db.ts'
 import { agentStatuses, commandFor, detectAgents, installHooks, stableNode, uninstallHooks } from '../src/install.ts'
 import { AGENTS } from '../src/types.ts'
 import type { Agent } from '../src/types.ts'
 
-const KEYS = ['YOURS_HOME', 'YOURS_USER_HOME', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'HERMES_HOME']
+const KEYS = ['YOURS_HOME', 'YOURS_USER_HOME', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'HERMES_HOME', 'VIBE_HOME']
 const saved = Object.fromEntries(KEYS.map(k => [k, process.env[k]]))
 let tmp: string, hookPath: string, files: Record<Agent, string>
 
@@ -29,12 +30,12 @@ beforeEach(() => {
   tmp = mkdtempSync(join(tmpdir(), 'yours install '))
   Object.assign(process.env, {
     YOURS_HOME: join(tmp, 'data'), YOURS_USER_HOME: join(tmp, 'home'), CODEX_HOME: join(tmp, 'codex'),
-    CLAUDE_CONFIG_DIR: join(tmp, 'claude'), HERMES_HOME: join(tmp, 'hermes'),
+    CLAUDE_CONFIG_DIR: join(tmp, 'claude'), HERMES_HOME: join(tmp, 'hermes'), VIBE_HOME: join(tmp, 'vibe'),
   })
-  for (const d of ['claude', 'codex', 'hermes', 'home/.gemini/antigravity']) mkdirSync(join(tmp, d), { recursive: true })
+  for (const d of ['claude', 'codex', 'hermes', 'vibe', 'home/.gemini/antigravity']) mkdirSync(join(tmp, d), { recursive: true })
   files = {
     claude: join(tmp, 'claude', 'settings.json'), codex: join(tmp, 'codex', 'hooks.json'),
-    antigravity: join(tmp, 'home', '.gemini', 'config', 'hooks.json'), hermes: join(tmp, 'hermes', 'config.yaml'),
+    antigravity: join(tmp, 'home', '.gemini', 'config', 'hooks.json'), hermes: join(tmp, 'hermes', 'config.yaml'), vibe: join(tmp, 'vibe', 'hooks.toml'),
   }
   hookPath = makeHook('yours 1')
 })
@@ -54,7 +55,7 @@ test('detects agents by data folder', () => {
   assert.deepEqual(detectAgents(), AGENTS)
   rmSync(join(tmp, 'home', '.gemini', 'antigravity'), { recursive: true })
   rmSync(join(tmp, 'codex'), { recursive: true })
-  assert.deepEqual(detectAgents(), ['claude', 'hermes'])
+  assert.deepEqual(detectAgents(), ['claude', 'hermes', 'vibe'])
   const [r] = install(['codex'])
   assert.equal(r.ok, false)
   assert.ok(!existsSync(join(tmp, 'codex')))
@@ -116,7 +117,7 @@ test('empty file and BOM', () => {
 })
 
 test('invalid or unexpected content is left untouched', () => {
-  const bad: Record<Agent, string> = { claude: '{ "a": 1, // note\n}', codex: '{"hooks": []}', antigravity: '[1]', hermes: 'a: [1\nb: 2\n' }
+  const bad: Record<Agent, string> = { claude: '{ "a": 1, // note\n}', codex: '{"hooks": []}', antigravity: '[1]', hermes: 'a: [1\nb: 2\n', vibe: 'hooks = [{ name = "x", type = "pre_agent", command = "y" }]\na = \n' }
   for (const a of AGENTS) put(a, bad[a])
   for (const r of [...install(), ...uninstallHooks().filter(r => r.agent !== 'codex')]) assert.equal(r.ok, false, r.agent)
   for (const a of AGENTS) assert.equal(text(a), bad[a])
@@ -213,6 +214,55 @@ test('command strings survive awkward paths in sh and shlex', { skip: process.pl
   for (const a of AGENTS) assert.ok(!existsSync(files[a]), a)
 })
 
+const TOML = `# my hooks
+[[hooks]]
+name = "lint"   # keep
+type = "post_agent"
+command = '''
+eslint .
+'''
+
+# about the next one
+[[hooks]]
+name = "note"
+type = "session_start"
+command = "date"
+`
+
+test('vibe: only our blocks are added and removed', () => {
+  put('vibe', TOML)
+  assert.ok(install(['vibe'])[0].changed)
+  assert.ok(text('vibe').startsWith(TOML))
+  const { hooks } = parseToml(text('vibe')) as { hooks: Record<string, unknown>[] }
+  assert.deepEqual(hooks.map(h => [h.name, h.type, h.match]), [['lint', 'post_agent', undefined], ['note', 'session_start', undefined], ['yours-session', 'session_start', undefined], ['yours-prompt', 'pre_agent', 'main']])
+  assert.equal(install(['vibe'])[0].changed, false)
+  // Another hook added after ours, then a moved install.
+  put('vibe', text('vibe') + '\n# mine\n[[hooks]]\nname = "last"\ntype = "pre_agent"\ncommand = "true"\n')
+  assert.ok(install(['vibe'], makeHook('yours 2'))[0].changed)
+  assert.equal(text('vibe').match(/yours-prompt/g)!.length, 1)
+  assert.doesNotMatch(text('vibe'), /yours 1/)
+  uninstallHooks()
+  assert.equal(text('vibe'), TOML + '\n# mine\n[[hooks]]\nname = "last"\ntype = "pre_agent"\ncommand = "true"\n')
+})
+
+test('vibe: Windows line endings, inline lists and a file of our own', () => {
+  put('vibe', TOML.replaceAll('\n', '\r\n'))
+  install(['vibe'])
+  assert.doesNotMatch(text('vibe'), /[^\r]\n/)
+  uninstallHooks()
+  assert.equal(text('vibe'), TOML.replaceAll('\n', '\r\n'))
+  const inline = 'hooks = [{ name = "x", type = "pre_agent", command = "y" }]\n'
+  put('vibe', inline)
+  assert.equal(install(['vibe'])[0].ok, false)
+  assert.equal(text('vibe'), inline)
+  rmSync(files.vibe)
+  install(['vibe'])
+  uninstallHooks()
+  assert.ok(!existsSync(files.vibe))
+  // Git Bash and PowerShell both have to read the line.
+  assert.equal(commandFor('vibe', 'prompt', 'C:\\Program Files\\nodejs\\node.exe', 'C:\\A B\\hook.js', 'win32'), 'node "C:/A B/hook.js" vibe prompt')
+})
+
 test('Windows command strings', () => {
   const node = 'C:\\Program Files\\nodejs\\node.exe'
   const hook = 'C:\\Users\\A B\\yours\\dist\\hook.js'
@@ -245,9 +295,9 @@ test('statuses', () => {
   const db = openDb(':memory:')
   rmSync(join(tmp, 'codex'), { recursive: true })
   const state = () => Object.fromEntries(agentStatuses(db).map(s => [s.agent, s.hook]))
-  assert.deepEqual(state(), { claude: 'not-installed', antigravity: 'not-installed', codex: 'agent-not-found', hermes: 'not-installed' })
+  assert.deepEqual(state(), { claude: 'not-installed', antigravity: 'not-installed', codex: 'agent-not-found', hermes: 'not-installed', vibe: 'not-installed' })
   install()
-  assert.deepEqual(state(), { claude: 'installed', antigravity: 'installed', codex: 'agent-not-found', hermes: 'needs-approval' })
+  assert.deepEqual(state(), { claude: 'installed', antigravity: 'installed', codex: 'agent-not-found', hermes: 'needs-approval', vibe: 'installed' })
   db.prepare('INSERT INTO briefed VALUES(?,?,?,?)').run('hermes', 's', 1, 1)
   assert.equal(state().hermes, 'installed')
   rmSync(hookPath)

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { openDb } from '../src/db.ts'
-import { listItems, restoreItem } from '../src/items.ts'
+import { createItem } from '../src/items.ts'
 import { handleMessage } from '../src/mcp.ts'
 
 const temp = mkdtempSync(join(tmpdir(), 'yours mcp '))
@@ -24,7 +24,7 @@ test('initialize echoes a supported version and falls back for others', async ()
 
 test('ping, tools/list and notifications', async () => {
   assert.deepEqual((await rpc('ping')).result, {})
-  assert.deepEqual((await rpc('tools/list')).result.tools.map((t: any) => t.name), ['get_briefing', 'search_memory', 'pin_rule'])
+  assert.deepEqual((await rpc('tools/list')).result.tools.map((t: any) => t.name), ['get_briefing', 'search_memory'])
   assert.equal(await handleMessage({ jsonrpc: '2.0', method: 'notifications/initialized' }), null)
 })
 
@@ -35,24 +35,13 @@ test('errors use JSON-RPC codes', async () => {
   assert.equal((await call('search_memory', {})).isError, true)
 })
 
-test('a rule an agent saves reaches no session until the person approves it', async () => {
+test('a saved decision can be looked up', async () => {
   const folder = join(temp, 'garden app')
   mkdirSync(folder)
-  const saved = await call('pin_rule', { rule: 'Always label the tomato beds, password=marigold77', folder, everywhere: true })
-  assert.equal(saved.isError, undefined, saved.content[0].text)
-  assert.match(saved.content[0].text, /not in use until the user approves/)
-  assert.doesNotMatch((await call('get_briefing', { folder })).content[0].text, /tomato/)
-  assert.doesNotMatch((await call('search_memory', { query: 'tomato' })).content[0].text, /tomato/)
   const db = openDb()
-  try {
-    const [item] = listItems(db, { status: 'deleted' })
-    assert.deepEqual([item!.pinned, item!.userLocked, item!.checked, item!.agent], [false, false, false, 'claude'])
-    assert.equal(item!.text, 'Always label the tomato beds, password=[secret removed]')
-    restoreItem(db, item!.id)
-  } finally { db.close() }
+  try { createItem(db, { projectId: null, text: 'Always label the tomato beds', kind: 'rule', scope: 'everywhere' }) } finally { db.close() }
   assert.match((await call('search_memory', { query: 'tomato' })).content[0].text, /tomato beds/)
   assert.match((await call('get_briefing', { folder })).content[0].text, /tomato beds/)
-  assert.equal((await call('pin_rule', { rule: 'a'.repeat(2001), folder })).isError, true)
 })
 
 test('an open data folder is closed before the database is written', { skip: process.platform === 'win32' }, async () => {

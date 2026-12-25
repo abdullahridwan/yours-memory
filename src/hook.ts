@@ -2,6 +2,7 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { HOOKS } from './agents/hooks.ts'
 import { dbPath, INTERNAL_ENV } from './config.ts'
 import { api, ensureDaemon, setupPath } from './lifecycle.ts'
 import type { Agent, BriefMoment, BriefRequest, BriefResult } from './types.ts'
@@ -11,41 +12,20 @@ const DAEMON_MS = 1800
 const MAX_INPUT = 5_000_000
 const MAX_PROMPT = 8000
 
-const neutral = (agent: string) => agent === 'antigravity' || agent === 'hermes' ? '{}' : ''
+const isAgent = (a: string): a is Agent => Object.hasOwn(HOOKS, a)
+const neutral = (agent: string) => isAgent(agent) ? HOOKS[agent].empty : ''
 const str = (v: unknown) => typeof v === 'string' ? v : ''
 
 function parse(agent: string, moment: string, stdin: string): BriefRequest | null {
-  if (moment !== 'session' && moment !== 'prompt') return null
-  const j = JSON.parse(stdin)
-  let sessionId: string, cwd: string, prompt: string, reset = false
-  if (agent === 'claude' || agent === 'codex') {
-    sessionId = str(j.session_id)
-    cwd = str(j.cwd)
-    prompt = str(j.prompt)
-    reset = moment === 'session' && (j.source === 'compact' || j.source === 'clear')
-  } else if (agent === 'antigravity') {
-    // PreInvocation fires before every model call; only the first one of a turn counts.
-    if (moment === 'prompt' && j.invocationNum !== 0) return null
-    sessionId = str(j.conversationId)
-    cwd = str(j.cwd) || str(j.workspacePaths?.[0])
-    prompt = str(j.lastUserInput)
-  } else if (agent === 'hermes') {
-    if (moment !== 'prompt') return null
-    sessionId = str(j.session_id)
-    cwd = str(j.cwd)
-    prompt = str(j.extra?.user_message)
-  } else return null
-  if (!sessionId) return null
-  return { agent: agent as Agent, sessionId, cwd, moment: moment as BriefMoment, prompt: prompt.slice(0, MAX_PROMPT), reset }
+  if (!isAgent(agent) || (moment !== 'session' && moment !== 'prompt')) return null
+  const said = HOOKS[agent].read(JSON.parse(stdin), moment)
+  const sessionId = str(said?.sessionId)
+  if (!said || !sessionId) return null
+  return { agent, sessionId, cwd: str(said.cwd), moment, prompt: str(said.prompt).slice(0, MAX_PROMPT), reset: said.reset ?? false }
 }
 
-function format(agent: Agent, moment: BriefMoment, text: string): string {
-  if (!text) return neutral(agent)
-  if (agent === 'antigravity') return JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: text } }] })
-  if (agent === 'hermes') return JSON.stringify({ context: text })
-  const hookEventName = moment === 'session' ? 'SessionStart' : 'UserPromptSubmit'
-  return JSON.stringify({ hookSpecificOutput: { hookEventName, additionalContext: text } })
-}
+const format = (agent: Agent, moment: BriefMoment, text: string): string =>
+  text ? JSON.stringify(HOOKS[agent].write(text, moment)) : neutral(agent)
 
 /** Without the daemon: straight from the database, word overlap only. Never creates the database. */
 async function local(req: BriefRequest): Promise<BriefResult | null> {

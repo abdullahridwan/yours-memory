@@ -1,6 +1,6 @@
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
-import { redact } from '../redact.ts'
+import { redact } from '../../redact.ts'
 
 const STRIP = 'system-reminder|pasted_content|command-[\\w-]+|local-command-[\\w-]+|bash-(?:input|stdout|stderr)|task-notification|agent-message|cross-session-message|ci-monitor-event|artifact-view-context|launch-selected-element|ADDITIONAL_METADATA|environment_context|user_instructions|INSTRUCTIONS|yours-briefing|yours-handoff'
 const OPEN = new RegExp(`<(${STRIP})(?=[\\s/>])([^>]*)>`)

@@ -1,5 +1,6 @@
 // The log: one line per stretch of work, plus a line where one agent picked up from another.
 // Everything here is read from the chats as they are. Nothing is summarized or guessed by a model.
+import { AGENTS, AGENT_INFO } from './agents/index.ts'
 import { projectGroup } from './db.ts'
 import type { DB } from './db.ts'
 import { IMPORT_DAYS } from './config.ts'
@@ -17,9 +18,6 @@ const PICKUP_MAX = 200
 
 const OPENS_WITH_CONTINUE = /^\W*(?:(?:sorry|ok|okay|yes|pls|please|can (?:u|you)|now|just)\W+)*(?:continue|carry on|keep going|pick (?:it |this |that )?up|take (?:it |this )?over|finish (?:it|this|that|off))\b/i
 const PICKUP = /\b(?:continue|carry on|keep going|pick(?:ed|ing)? (?:it |this |that )?up|tak(?:e|ing) (?:it |this )?over|finish (?:it|this|that|off)|left off)\b/i
-const NAMES: Record<Agent, RegExp> = {
-  claude: /\b(?:claude|opus|sonnet|fable)\b/i, codex: /\bcodex\b/i, antigravity: /\b(?:antigravity|gemini)\b/i, hermes: /\bhermes\b/i,
-}
 const LIMIT = /\b(?:hit|reached) your\b.{0,30}\blimit\b/i
 
 export interface Row { id: number; agent: Agent; session: string; role: Role; at: number; project: number | null; text: string | null }
@@ -27,7 +25,7 @@ export interface Stretch { first: Row; last: Row; opened: number | null; asks: s
 
 /** A short message that asks to carry on with something. */
 export const isPickup = (text: string) => { const t = clean(text); return t.length <= PICKUP_MAX && PICKUP.test(t) }
-export const namedAgents = (text: string, self: Agent) => (Object.keys(NAMES) as Agent[]).filter((a) => a !== self && NAMES[a].test(text))
+export const namedAgents = (text: string, self: Agent) => AGENTS.filter((a) => a !== self && AGENT_INFO[a].called.test(text))
 /** Not just "continue". */
 export const saysSomething = (text: string) => { const t = clean(text); return !!t && !(t.length <= PICKUP_MAX && OPENS_WITH_CONTINUE.test(t) && words(t) < 5) }
 
@@ -108,7 +106,7 @@ export function readWork(db: DB, now = Date.now()): Work {
     const text = clean(row.text ?? '')
     if (!text || text.length > PICKUP_MAX || !PICKUP.test(text)) return null
     const recent = (r: Row | undefined): r is Row => !!r && row.at - r.at < window
-    const named = [...lastOf.values()].filter((r) => r.agent !== row.agent && recent(r) && NAMES[r.agent].test(text))
+    const named = [...lastOf.values()].filter((r) => r.agent !== row.agent && recent(r) && AGENT_INFO[r.agent].called.test(text))
     if (named.length) return named.sort((a, b) => b.at - a.at)[0]!.agent
     if (!OPENS_WITH_CONTINUE.test(text) || at(row) === null) return null
     window = PICKUP_DAYS * DAY

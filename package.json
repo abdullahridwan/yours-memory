@@ -1,11 +1,11 @@
 {
-  "name": "saidonce",
+  "name": "yours-memory",
   "private": true,
   "version": "0.1.0",
-  "description": "Never write a handoff doc again. Claude Code, Antigravity, Codex and Hermes automatically know your latest decisions and rules.",
+  "description": "Hit your limit? Switch AI tools and keep going. The next one already knows what you decided.",
   "type": "module",
   "bin": {
-    "saidonce": "dist/cli.js"
+    "yours-memory": "dist/cli.js"
   },
   "files": [
     "dist",
@@ -17,7 +17,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit && tsc --noEmit -p ui",
-    "test": "node --experimental-strip-types --test --test-timeout=90000 \"test/*.test.ts\"",
+    "test": "node --experimental-strip-types --test --test-timeout=90000 \"test/*.test.ts\" \"test/agents/*.test.ts\"",
     "dev": "node --experimental-strip-types src/cli.ts"
   },
   "devDependencies": {
@@ -33,6 +33,7 @@
     "onnxruntime-web": "^1.31.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "smol-toml": "^1.9.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "yaml": "^2.9.1"

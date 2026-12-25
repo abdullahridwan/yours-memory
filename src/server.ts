@@ -293,7 +293,7 @@ export function createServer(ctx: Ctx, startPort = DEFAULT_PORT): Server {
       body = await readBody(req)
     }
     if (signIn) {
-      if (typeof body.code !== 'string' || !useCode(body.code)) throw new Fail(401, 'this link has expired, run "saidonce ui" again')
+      if (typeof body.code !== 'string' || !useCode(body.code)) throw new Fail(401, 'this link has expired, run "yours-memory ui" again')
       return send(res, 200, { key: session })
     }
     ctx.onActivity()

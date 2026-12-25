@@ -3,9 +3,9 @@ import { createHash } from 'node:crypto'
 import { readdirSync, statSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { hermesDir } from '../config.ts'
-import type { RawTurn, ReadResult, Source, SourceUnit } from '../types.ts'
-import { cleanUserText, head, safeHead, safeTail } from './text.ts'
+import type { RawTurn, ReadResult, Source, SourceUnit } from '../../types.ts'
+import { cleanUserText, head, safeHead, safeTail } from '../shared/text.ts'
+import { settings } from './settings.ts'
 
 type Row = Record<string, unknown>
 
@@ -218,7 +218,7 @@ function unit(path: string): SourceUnit | null {
 export const source: Source = {
   agent: 'hermes',
   async list(sinceMs) {
-    const root = hermesDir()
+    const root = settings.home()
     const paths = [join(root, 'state.db')]
     try {
       for (const name of readdirSync(join(root, 'profiles'))) paths.push(join(root, 'profiles', name, 'state.db'))
