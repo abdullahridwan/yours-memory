@@ -67,7 +67,7 @@ test('signing in clears the code from the address and sends the key', async () =
   try {
     const api = await import('../ui/src/api.ts')
     api.signIn()
-    assert.equal(address, '#/rules')
+    assert.equal(address, '#/')
     await api.getItems()
     assert.deepEqual(calls, [{ path: '/api/session', auth: undefined }, { path: '/api/items', auth: 'Bearer k1' }])
     assert.equal(api.isLockedOut(), false)

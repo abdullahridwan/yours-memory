@@ -509,3 +509,33 @@ test('"ok" after the person\'s own message approves nothing the agent said befor
   await run(db)
   assert.deepEqual(listItems(db).map(i => i.text), ['No, use postgres.'])
 })
+
+test('newest first: a message that arrives during a backlog is judged next', async () => {
+  const db = fresh()
+  for (let i = 1; i <= 60; i++) turn(db, `Always keep note number ${i} short.`, i)
+  const order: string[] = []
+  const f = fake()
+  const checker: Checker = { mode: 'api-key', async check(input) {
+    order.push(input.statements[0]!.text)
+    if (order.length === 1) turn(db, 'Always use pnpm.', 1000)
+    return f.checker.check(input)
+  } }
+  await run(db, checker)
+  assert.match(order[0]!, /number 60/)
+  assert.ok(order.length <= 2, 'stops handing out old work')
+  await run(db, checker)
+  assert.match(order.find(s => s.includes('pnpm')) ?? '', /pnpm/)
+  assert.ok(order.findIndex(s => s.includes('pnpm')) <= 2)
+  while ((await run(db, checker)).pending) { /* the rest still gets done */ }
+  assert.equal(active(db).length, 61)
+})
+
+test('newest first: an older choice compiled later still ends up replaced', async () => {
+  const db = fresh()
+  turn(db, 'Use pnpm.', 1)
+  turn(db, 'Use yarn instead.', 2)
+  turn(db, 'Use bun instead.', 3)
+  for (let i = 0; i < 3; i++) await compilePending(db, { embedder, checker: fake().checker, limit: 1 })
+  assert.deepEqual(active(db), ['Use bun instead.'])
+  noCycles(db)
+})

@@ -63,9 +63,9 @@ for (const path of [...results.flatMap((r) => Object.keys(r.metafile.inputs)), .
   if (name) packages.add(name)
 }
 
-const microsoftMit = `MIT License
+const mit = (owner) => `MIT License
 
-Copyright (c) Microsoft Corporation
+Copyright (c) ${owner}
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 
@@ -78,7 +78,9 @@ const sections = [...packages].sort().map((name) => {
   const { version, license } = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'))
   const files = readdirSync(folder).filter((f) => /^(licen[cs]e|notice|copying)/i.test(f))
   let text = files.map((f) => readFileSync(join(folder, f), 'utf8').trim()).join('\n\n')
-  if (!text && name.startsWith('onnxruntime-')) text = microsoftMit
+  if (!text && name.startsWith('onnxruntime-')) text = mit('Microsoft Corporation')
+  // The icon package leaves out its license file: github.com/lobehub/lobe-icons/blob/master/LICENSE
+  if (!text && name === '@lobehub/icons-static-svg') text = mit('2023 LobeHub')
   if (!text) throw new Error(`No license file for bundled package ${name}`)
   const label = name === '@fontsource-variable/inter' ? 'Inter font' : name
   return `${label} ${version} (${license})\n\n${text}`

@@ -3,7 +3,7 @@ import { existsSync, readdirSync, realpathSync, rmdirSync, rmSync, writeFileSync
 import { basename, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { parseArgs } from 'node:util'
-import { APP, VERSION, checksOffPath, dataDir, dbPath, logPath, modelDir } from './config.ts'
+import { APP, COMMAND, VERSION, checksOffPath, dataDir, dbPath, logPath, modelDir } from './config.ts'
 import { AGENTS, AGENT_LABEL } from './types.ts'
 import type { Agent, HookState, Status } from './types.ts'
 
@@ -13,8 +13,8 @@ const say = (s = '') => console.log(s)
 
 /** How to type a command again, whether installed or run from source. */
 function command(args: string): string {
-  const script = process.argv[1] ?? APP
-  return /\.[jt]s$/.test(script) ? `node "${script}" ${args}` : `${APP} ${args}`
+  const script = process.argv[1] ?? COMMAND
+  return /\.[jt]s$/.test(script) ? `node "${script}" ${args}` : `${COMMAND} ${args}`
 }
 
 export function nodeSupported(version: string): boolean {

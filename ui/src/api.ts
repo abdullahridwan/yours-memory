@@ -1,5 +1,5 @@
 import type {
-  Agent, Conflict, Item, ItemKind, ItemScope, ItemStatus, ItemView,
+  Agent, Conflict, Item, ItemKind, ItemScope, ItemStatus, ItemView, LogLine,
   Project, Status, TimelineEntry, Workspace,
 } from '../../src/types.ts'
 import { codeIn } from './logic.ts'
@@ -51,7 +51,7 @@ export function signIn() {
   if (!key) try { key = sessionStorage.getItem(KEY) } catch { /* storage is off */ }
   const code = codeIn(location.hash)
   if (!code) return
-  history.replaceState(null, '', '#/rules')
+  history.replaceState(null, '', '#/')
   signingIn = (async () => {
     try {
       const res = await fetch('/api/session', {
@@ -92,7 +92,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       signal: AbortSignal.timeout(20_000),
     })
   } catch {
-    throw new ApiError(0, 'Could not reach Yours. Run "yours ui" to start it again.')
+    throw new ApiError(0, 'Could not reach Yours. Run "saidonce ui" to start it again.')
   }
   if (res.status === 401 && used === key) {
     setKey(null)
@@ -104,6 +104,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 export const getStatus = () => request<Status>('GET', '/api/status')
+export const getLog = async () => (await request<{ lines: LogLine[] }>('GET', '/api/log')).lines
 export const getProjects = () => request<{ projects: Project[]; workspaces: Workspace[] }>('GET', '/api/projects')
 
 export const createWorkspace = (name: string, projectIds: number[]) =>

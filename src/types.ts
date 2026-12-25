@@ -79,6 +79,13 @@ export interface TimelineEntry {
   createdAt: number; projectId: number | null; projectName: string | null
 }
 
+/** Where a stretch of work stands, read from its last message. */
+export type WorkState = 'working' | 'waiting' | 'limit' | 'replied' | 'stopped'
+/** title is the person's own words. */
+export type LogLine = { id: string; agent: Agent; at: number; projectId: number | null; projectName: string | null } & (
+  | { type: 'work'; title: string; state: WorkState }
+  | { type: 'pickup'; from: Agent })
+
 export type CheckerMode = 'claude-cli' | 'api-key' | 'off'
 export type HookState = 'installed' | 'needs-approval' | 'not-installed' | 'agent-not-found'
 export interface AgentStatus { agent: Agent; label: string; hook: HookState; lastSeenAt: number | null; note: string | null }

@@ -39,7 +39,7 @@ input::placeholder, textarea::placeholder { color: var(--text-quiet); }
 .skip { position: absolute; top: -60px; left: 8px; z-index: 30; padding: 8px 12px; border-radius: var(--radius-small); background: var(--button-bg); color: var(--button-text); }
 .skip:focus { top: 8px; }
 .sidebar { display: flex; flex: none; flex-direction: column; width: 260px; min-height: 0; padding: 10px 10px 12px; border-right: 1px solid var(--sidebar-border); background: var(--sidebar); }
-.brand { display: flex; flex: none; align-items: center; gap: 6px; padding: 12px 10px 14px; font-size: 17px; font-weight: 500; letter-spacing: -0.032em; }
+.back { margin-bottom: 10px; }
 .sections { display: flex; flex: none; flex-direction: column; gap: 1px; }
 .nav-row { display: flex; flex: none; align-items: center; gap: 10px; min-height: 34px; padding: 0 10px; border-radius: var(--radius-row); text-decoration: none; transition: background-color var(--fast); }
 .nav-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -127,7 +127,7 @@ input::placeholder, textarea::placeholder { color: var(--text-quiet); }
 @media (max-width: 760px) {
   .app { flex-direction: column; }
   .sidebar { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; padding: 8px 10px; border-right: 0; border-bottom: 1px solid var(--sidebar-border); }
-  .brand { padding: 4px 6px; }
+  .back { margin: 0; }
   .sections { flex-direction: row; order: 3; width: 100%; overflow-x: auto; }
   .projects, .sidebar .status-line { display: none; }
   .project-select { display: block; max-width: 55%; margin-left: auto; padding: 5px 8px; border: 1px solid var(--box-border); border-radius: var(--radius-small); background: var(--surface-elevated); }

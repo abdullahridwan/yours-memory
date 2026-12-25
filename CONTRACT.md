@@ -51,11 +51,11 @@ File cursors are the byte offset as a string. Tool turns keep at most 600 charac
 
 ### src/compile.ts
 - `splitStatements(text: string): string[]`, `CUE: RegExp` (statements worth checking: use, switch, instead, no longer, always, never, must, do not, prefer, decided, let's, go with, drop, remove, rename and so on), `isApproval(text): boolean`
-- `compilePending(db, { embedder, checker, limit?: number }): Promise<{ compiled: number; pending: number }>` takes uncompiled turns oldest first. Only USER turns create rules and decisions. For each: statements matching CUE (max 8) become CheckInput statements; candidate pairs are active or superseded, not deleted, items in the same projectGroup with similarity >= 0.33 (embeddings) or 0.3 (lexical), top 5 per statement. Direction of every pair is decided by createdAt, never by processing order, so an older turn compiled late becomes the superseded one. Short approvals carry the preceding agent message tail as `context` and may only produce a `decision`. Statements within one turn that contradict: the later one wins.
+- `compilePending(db, { embedder, checker, limit?: number }): Promise<{ compiled: number; pending: number }>` takes uncompiled turns newest first, and starts over when something newer arrives, so live chats never wait behind a backlog. Only USER turns create rules and decisions. For each: statements matching CUE (max 8) become CheckInput statements; candidate pairs are active or superseded, not deleted, items in the same projectGroup with similarity >= 0.33 (embeddings) or 0.3 (lexical), top 5 per statement. Direction of every pair is decided by createdAt, never by processing order, so an older turn compiled late becomes the superseded one. Short approvals carry the preceding agent message tail as `context` and may only produce a `decision`. Statements within one turn that contradict: the later one wins.
 - `origin_key` = `agent|session|turnKey|sha1(normalized statement)`. An item that exists is never recreated, so deleted items stay deleted. `user_locked` items never change text, kind, scope or status: a newer conflicting statement against a pinned or locked item creates a `conflicts` row instead of a pointer. Pointers cannot form cycles.
 - Checker off: only statements matching a strict rule or decision pattern become items, `checked=0`, and close pairs go to `conflicts`. Checker error: leave the turn uncompiled, stop this run, throw nothing (return pending). Never retry in a tight loop.
 - Dead ends: a failed tool turn followed in the same session by a user or agent statement that names the cause and says it does not work, or the same command failing twice, becomes a `dead_end` reading `<what was tried> failed: <cause>`. Never phrased as an instruction. Conservative: when unsure, create nothing.
-- Checker calls run at most 2 at a time but results are applied in createdAt order.
+- Checker calls run at most 2 at a time but results are applied newest first.
 
 ### src/items.ts (owner: compile)
 User actions, each sets user_locked=1 and updated_at:
@@ -64,14 +64,14 @@ User actions, each sets user_locked=1 and updated_at:
 ### src/briefing.ts
 - `buildBriefing(db, req: BriefRequest, opts?: { embedder?: Embedder; budgetChars?: number }): Promise<BriefResult>`
   Scope: projectGroup of the project for req.cwd plus scope='everywhere' items. Unknown project: only 'everywhere' items.
-  `session`: pinned, rules, then newest decisions, then dead ends; budget 2000 characters (about 500 tokens at most, usually 270). Pinned items are always included, up to 2x the budget.
+  `session`: pinned, the 3 newest decisions, rules, then other decisions, then dead ends; budget 2000 characters (about 500 tokens at most, usually 270). Pinned items are always included, up to 2x the budget.
   `prompt`: only active items not yet in `briefed` for this session at this version (updatedAt), that did not come from this same session, and that are relevant to the prompt (similarity >= 0.3, top 4) or are rules changed since the last briefing. Budget 900 characters. Empty text when there is nothing: never inject filler. If a previously briefed item has since been superseded or deleted, say so once in one line.
   Hermes context lasts one turn only, so for `hermes` a prompt always gets the full session briefing.
   `reset` clears this session's `briefed` rows first. Records what it returned.
-- Format: wrapped in `<yours-briefing>` tags, one short intro line saying these are the user's own current rules and decisions gathered from their AI tools, and that the user's messages in this session take priority. Sections RULES, DECISIONS, KNOWN FAILED ATTEMPTS. Each decision shows date and tool, for example `(Dec 20, Codex)`, and `replaces: "..."` when it superseded something. Unchecked items are marked `(unconfirmed)`. Item text is collapsed to one line and cannot close the wrapper tag.
+- Format: wrapped in `<yours-briefing>` tags, one short intro line saying these are the user's own current rules and decisions gathered from their AI tools, and that the user's messages in this session take priority. Sections RULES, DECISIONS, KNOWN FAILED ATTEMPTS. Each decision shows date and tool, for example `(Dec 20, Codex)`, and `replaces: "..."` when it superseded something. Unchecked items are marked `(unconfirmed)`. Item text is collapsed to one line and cannot close the wrapper tag. Last come up to 3 lines `[Just said (pending check): "..." (2 min ago, Codex)]` (`Said earlier` after an hour): cue statements from uncompiled messages of the last 24 hours in the same projectGroup, from other sessions only, each told once per session.
 
 ### src/hook.ts (own bundle `dist/hook.js`, must load fast: no onnxruntime, no yaml, no server import)
-`yours hook <agent> <session|prompt>` reads JSON on stdin and prints that agent's JSON. Exports `runHook(agent, moment, stdin: string): Promise<string>`.
+`saidonce hook <agent> <session|prompt>` reads JSON on stdin and prints that agent's JSON. Exports `runHook(agent, moment, stdin: string): Promise<string>`.
 - Exits silently with the agent's neutral output on ANY error or when INTERNAL_ENV is set, exit code always 0, never blocks a prompt, hard limit 2.5 s.
 - Asks the daemon first (`POST /api/brief`, 1.8 s timeout), else builds from the database directly without embeddings, and starts the daemon in the background through `ensureDaemon()` from `src/lifecycle.ts`.
 - claude and codex: `{"hookSpecificOutput":{"hookEventName":"SessionStart"|"UserPromptSubmit","additionalContext":"..."}}`, nothing at all when empty. stdin has session_id, cwd, source, prompt. source `compact` or `clear` means reset.
@@ -87,7 +87,7 @@ Entry point. One daemon per data folder: take a lock, listen, then write daemon.
 
 ### src/server.ts
 `createServer(ctx): http.Server`, node:http only, binds 127.0.0.1. Tries DEFAULT_PORT then the next 9. `ctx = { db, embedder, checker, status(): Status, onActivity(): void, ingest(): Promise<void>, stop(): void }`.
-Security: Host must be 127.0.0.1 or localhost with our port; every `/api` call needs a bearer credential: the token file's value, or the page key from `POST /api/session`, derived from the token so it survives restarts; mutations also need `Content-Type: application/json` and, if Origin is sent, our own origin. No CORS headers. Body limit 256 KB. Constant-time token comparison. CSP `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'`. `yours ui` opens `/#code=<code>` with a one-time code from `POST /api/link`; there are no cookies. Static files from `dist/ui`, no path traversal.
+Security: Host must be 127.0.0.1 or localhost with our port; every `/api` call needs a bearer credential: the token file's value, or the page key from `POST /api/session`, derived from the token so it survives restarts; mutations also need `Content-Type: application/json` and, if Origin is sent, our own origin. No CORS headers. Body limit 256 KB. Constant-time token comparison. CSP `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'`. `saidonce ui` opens `/#code=<code>` with a one-time code from `POST /api/link`; there are no cookies. Static files from `dist/ui`, no path traversal.
 
 | Route | Body or query | Returns |
 |---|---|---|
@@ -122,7 +122,15 @@ Errors: `{ error: string }` with 400, 401, 403, 404, 413 or 500.
 `runMcp(): Promise<void>` stdio JSON-RPC (newline-delimited): tools `get_briefing`, `search_memory`, `pin_rule`. Reads through the daemon with a direct database fallback. `pin_rule` description says to use it only when the user asks. Exports `handleMessage(msg): Promise<object | null>` for tests.
 
 ### src/cli.ts
-`yours init | ui | status | uninstall [--purge] | stop | mcp | hook | help`. Plain friendly output, no jargon, exit codes. `init`: find agents, say plainly what will be read, what is stored and what is sent to Anthropic, ask to continue (skip with `--yes`), download the model with progress, install hooks, start the daemon, print per-agent results and any approval step. `ui`: ensure the daemon, open `http://127.0.0.1:<port>/#code=<code>` in the browser per OS and also print the address. `uninstall`: remove hooks, stop the daemon, keep data unless `--purge`.
+`saidonce init | ui | status | uninstall [--purge] | stop | mcp | hook | help`. Plain friendly output, no jargon, exit codes. `init`: find agents, say plainly what will be read, what is stored and what is sent to Anthropic, ask to continue (skip with `--yes`), download the model with progress, install hooks, start the daemon, print per-agent results and any approval step. `ui`: ensure the daemon, open `http://127.0.0.1:<port>/#code=<code>` in the browser per OS and also print the address. `uninstall`: remove hooks, stop the daemon, keep data unless `--purge`.
 
 ### ui/
 Vite, React, Inter. Talks only to the routes above.
+
+## Log
+
+`GET /api/log` returns `{ lines: LogLine[] }`, newest first, from `buildLog` in `src/log.ts`. A stretch of work is one chat, cut where it picks up from another agent. Its state comes from its last message and its title is the person's own words; no model writes any of it. A pickup needs a short message that says to continue, and either names another agent seen in the last day or follows another agent's work in the same project. A stretch belongs to the project whose files its latest commands and edits name (`src/where.ts`); the folder the agent was opened in fills the gaps, Codex's per-chat folders do not count, subfolders count as the project above them, and folders an agent renamed are followed. Saved decisions still belong to the opened folder.
+
+## Handoff
+
+On a prompt that asks to carry on (`isPickup`), `buildBriefing` adds a `<yours-handoff>` block from `src/handoff.ts`: what the person asked for, the last agent's last messages and steps, and the uncommitted files. It is the only place where an agent's own text reaches another agent, so it is sent only when asked for, sits outside the briefing, and is marked as a record, not instructions. Mid-chat it is sent only if a different agent worked in the project since, or is named. A chat opened in a folder that says nothing (Desktop, a Codex chat folder) picks up the latest work of the last day and gets that project's decisions.

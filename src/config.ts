@@ -1,9 +1,12 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
+/** Names the installed hooks and matches the install folder, so changing it orphans existing installs. */
 export const APP = 'yours'
+/** What people type in a terminal: the package and bin name in package.json. */
+export const COMMAND = 'saidonce'
 export const VERSION = '0.1.0'
-export const DEFAULT_PORT = 4111
+export const DEFAULT_PORT = 4242
 export const IMPORT_DAYS = 14
 /** Set on every process Yours starts, so its own agent calls are never hooked or logged. */
 export const INTERNAL_ENV = 'YOURS_INTERNAL'

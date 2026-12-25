@@ -378,6 +378,15 @@ function installed(agent: Agent, known: string[]): boolean {
   })
 }
 
+/** Codex writes a hash for each hook once the person approves it. */
+function codexApproved(): boolean {
+  const text = read(join(codexDir(), 'config.toml'))?.replaceAll('\\\\', '\\') ?? ''
+  return ['session_start', 'user_prompt_submit'].every((event) => {
+    const at = text.indexOf(`${configFile('codex')}:${event}:`)
+    return at >= 0 && /^[^\n]*\n\s*trusted_hash\s*=/.test(text.slice(at))
+  })
+}
+
 export function agentStatuses(db: DB): AgentStatus[] {
   const found = detectAgents()
   const { paths: known, node } = loadMemory()
@@ -390,7 +399,7 @@ export function agentStatuses(db: DB): AgentStatus[] {
       if (!installed(agent, known)) return status('not-installed')
       if (node && !existsSync(node)) return status('not-installed', 'Node.js has moved since setup. Run init again to reconnect.')
     } catch { return status('not-installed', `Could not read ${configFile(agent)}`) }
-    if (APPROVAL[agent] && !db.prepare('SELECT 1 FROM briefed WHERE agent=? LIMIT 1').get(agent)) return status('needs-approval', APPROVAL[agent])
+    if (APPROVAL[agent] && !(agent === 'codex' && codexApproved()) && !db.prepare('SELECT 1 FROM briefed WHERE agent=? LIMIT 1').get(agent)) return status('needs-approval', APPROVAL[agent])
     return status('installed')
   })
 }

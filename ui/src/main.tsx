@@ -4,6 +4,7 @@ import '@fontsource-variable/inter'
 import './tokens.css'
 import './app.css'
 import './views.css'
+import './log.css'
 import { signIn } from './api.ts'
 import { App } from './App.tsx'
 

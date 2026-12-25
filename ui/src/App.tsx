@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { History, Layers, ListChecks, Plug } from 'lucide-react'
+import { ArrowLeft, History, Layers, ListChecks, Plug } from 'lucide-react'
 import type { Workspace } from '../../src/types.ts'
 import { getProjects, getStatus, isLockedOut, onLockedOut } from './api.ts'
 import { hashFor, nameProjects, parseHash, statusLine } from './logic.ts'
 import { ErrorNote, Logo, Toaster, useKeepFocus, usePoll } from './shared.tsx'
+import Log from './Log.tsx'
 import Rules from './Rules.tsx'
 import Timeline from './Timeline.tsx'
 import Workspaces from './Workspaces.tsx'
@@ -11,7 +12,7 @@ import Tools from './Tools.tsx'
 
 const NONE: Workspace[] = []
 const SECTIONS = [
-  { id: 'rules', label: 'Rules', icon: ListChecks, View: Rules },
+  { id: 'rules', label: 'Memory', icon: ListChecks, View: Rules },
   { id: 'timeline', label: 'Timeline', icon: History, View: Timeline },
   { id: 'workspaces', label: 'Workspaces', icon: Layers, View: Workspaces },
   { id: 'tools', label: 'Tools', icon: Plug, View: Tools },
@@ -19,7 +20,7 @@ const SECTIONS = [
 
 function readHash() {
   const { section, projectId } = parseHash(location.hash)
-  return { section: SECTIONS.find((s) => s.id === section) ?? SECTIONS[0]!, projectId }
+  return { section: SECTIONS.find((s) => s.id === section) ?? null, projectId }
 }
 
 export function App() {
@@ -45,13 +46,13 @@ export function App() {
   useKeepFocus()
 
   const { section, projectId } = route
-  useEffect(() => { document.title = `${section.label} · Yours` }, [section])
+  useEffect(() => { document.title = section ? `${section.label} · Yours` : 'Yours' }, [section])
   useEffect(() => { document.getElementById('content')?.scrollTo(0, 0) }, [section, projectId])
 
   const known = projectsPoll.data?.projects
   useEffect(() => {
     // An old bookmark to a project that is gone.
-    if (known && projectId !== null && !known.some((p) => p.id === projectId)) location.replace(hashFor(section.id, null))
+    if (known && projectId !== null && !known.some((p) => p.id === projectId)) location.replace(section ? hashFor(section.id, null) : '#/')
   }, [known, projectId, section])
   const projects = useMemo(() => nameProjects([...(known ?? [])].sort((a, b) => b.lastSeenAt - a.lastSeenAt)), [known])
 
@@ -60,8 +61,20 @@ export function App() {
       <main className="locked">
         <Logo size={72} />
         <h1>This page is locked</h1>
-        <p>Run <code>yours ui</code> in your terminal. It opens a new page that works.</p>
+        <p>Run <code>saidonce ui</code> in your terminal. It opens a new page that works.</p>
       </main>
+    )
+  }
+
+  if (!section) {
+    return (
+      <Log
+        projectId={projectId}
+        projects={projects}
+        status={statusPoll.data}
+        error={statusPoll.error ?? projectsPoll.error}
+        onRetry={() => { void statusPoll.refresh(); void projectsPoll.refresh() }}
+      />
     )
   }
 
@@ -75,7 +88,7 @@ export function App() {
     <div className="app">
       <a className="skip" href="#content" onClick={(e) => { e.preventDefault(); document.getElementById('content')?.focus() }}>Skip to content</a>
       <aside className="sidebar">
-        <div className="brand"><Logo size={18} />Yours</div>
+        <a className="nav-row back" href="#/"><ArrowLeft size={17} aria-hidden="true" /><span>Back</span></a>
         <nav className="sections" aria-label="Sections">
           {SECTIONS.map((s) => (
             <a key={s.id} className="nav-row" href={hashFor(s.id, projectId)} aria-current={s === section ? 'page' : undefined}>

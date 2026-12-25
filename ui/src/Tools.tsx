@@ -23,7 +23,7 @@ const APPROVE: Partial<Record<Agent, string>> = {
 
 function step({ agent, hook, note }: AgentStatus) {
   if (hook === 'needs-approval') return APPROVE[agent] ?? note
-  if (hook === 'not-installed') return note ?? 'Run "yours init" in your terminal to connect it.'
+  if (hook === 'not-installed') return note ?? 'Run "saidonce init" in your terminal to connect it.'
   return note
 }
 
@@ -73,7 +73,7 @@ export default function Tools({ status: data }: ViewProps) {
                 ? (
                   <p>
                     Nothing. This also means Yours cannot tell when a new rule replaces an old one, so it marks what it finds
-                    as unconfirmed and asks you instead. To let it check, run <code>yours init --checks</code> in your terminal.
+                    as unconfirmed and asks you instead. To let it check, run <code>saidonce init --checks</code> in your terminal.
                     That needs Claude Code or an Anthropic API key.
                   </p>
                 )

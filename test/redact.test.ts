@@ -132,7 +132,7 @@ test('ordinary text survives', () => {
     'Never log the password. Password reset is broken.',
     'xai-models-are-listed-in-the-table and pypi-publish-workflow',
     '-----END OF REPORT-----',
-    'Contact http://localhost:4111/?q=a@b.test or git@github.com:team/repo.git',
+    'Contact http://localhost:4242/?q=a@b.test or git@github.com:team/repo.git',
   ]
   for (const s of safe) assert.equal(redact(s), s)
   assert.equal(redact(redact('password=hunter2xyz')), 'password=[secret removed]')

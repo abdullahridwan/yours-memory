@@ -35,7 +35,11 @@ Work as you normally do. To look around or make changes:
 | `node dist/cli.js uninstall` | Disconnect from your tools |
 | `node dist/cli.js help` | List the commands |
 
-Tools that support MCP can also search your saved rules and propose new ones. A proposed rule is not used until you approve it on the page that `ui` opens (the Control Room). This is optional and `init` does not set it up. Point the tool at the command `node` with the arguments `<full path to this folder>/dist/cli.js` and `mcp`.
+`ui` opens one page: a log of which agent worked on what, how it left off, and where another agent picked it up. Your saved decisions and the settings are behind the gear. A pickup is shown when you tell an agent to continue and another agent was the last to work on that project, or when you name the agent you are taking over from.
+
+To switch tools, open the next one in the same project and type `continue`. It gets what you asked for, where the last agent stopped and which files changed, even if that agent was cut off by a limit. Work can be picked up for three days.
+
+Tools that support MCP can also search your saved rules and propose new ones. A proposed rule is not used until you approve it under Memory in the settings. This is optional and `init` does not set it up. Point the tool at the command `node` with the arguments `<full path to this folder>/dist/cli.js` and `mcp`.
 
 ## What is stored
 

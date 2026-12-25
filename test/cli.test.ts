@@ -73,7 +73,7 @@ test('node version check', () => {
 })
 
 test('the address reaches the browser as one argument on every system', () => {
-  const url = 'http://127.0.0.1:4111/?t=a&b=1'
+  const url = 'http://127.0.0.1:4242/?t=a&b=1'
   for (const platform of ['darwin', 'linux', 'win32'] as const) {
     const [file, args] = openCommand(url, platform)
     assert.notEqual(file, 'cmd')

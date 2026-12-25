@@ -46,3 +46,9 @@ test('a clip never leaves part of a secret', () => {
     assert.ok(!/ghp_|a1B2/.test(safeTail('z '.repeat(50) + key + ' ' + 'x'.repeat(at - 1), 100)))
   }
 })
+
+test('changing your mind in passing is looked at', async () => {
+  const { CUE } = await import('../src/statements.ts')
+  for (const said of ['no nvm i like saidonce and port 4242', 'nevermind, the blue one', 'ok back to tabs']) assert.match(said, CUE)
+  assert.doesNotMatch('looks good to me', CUE)
+})

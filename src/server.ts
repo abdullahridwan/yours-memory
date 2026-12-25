@@ -10,6 +10,7 @@ import { DEFAULT_PORT } from './config.ts'
 import { projectGroup } from './db.ts'
 import type { DB } from './db.ts'
 import { recentTurns } from './ingest.ts'
+import { buildLog } from './log.ts'
 import { createItem, deleteItem, getItem, listConflicts, listItems, resolveConflict, restoreItem, updateItem } from './items.ts'
 import { readToken } from './lifecycle.ts'
 import { createWorkspace, deleteWorkspace, listProjects, listWorkspaces, updateWorkspace } from './projects.ts'
@@ -157,6 +158,7 @@ async function api(ctx: Ctx, method: string, path: string, query: URLSearchParam
   const ok = { ok: true }
   switch (route) {
     case 'GET status': return ctx.status()
+    case 'GET log': return { lines: buildLog(db) }
     case 'GET projects': return { projects: listProjects(db), workspaces: listWorkspaces(db) }
     case 'POST workspaces': return createWorkspace(db, str(body.name, 'name'), projectIds(db, body.projectIds))
     case 'PATCH workspaces/:id': {
@@ -291,7 +293,7 @@ export function createServer(ctx: Ctx, startPort = DEFAULT_PORT): Server {
       body = await readBody(req)
     }
     if (signIn) {
-      if (typeof body.code !== 'string' || !useCode(body.code)) throw new Fail(401, 'this link has expired, run "yours ui" again')
+      if (typeof body.code !== 'string' || !useCode(body.code)) throw new Fail(401, 'this link has expired, run "saidonce ui" again')
       return send(res, 200, { key: session })
     }
     ctx.onActivity()

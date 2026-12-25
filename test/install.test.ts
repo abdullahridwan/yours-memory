@@ -225,6 +225,22 @@ test('Windows command strings', () => {
   assert.deepEqual(json('antigravity'), {})
 })
 
+test('an approval saved by Codex counts before its first chat', () => {
+  const db = openDb(':memory:')
+  const codex = () => agentStatuses(db).find(s => s.agent === 'codex')!.hook
+  const file = join(tmp, 'codex', 'hooks.json')
+  const entry = (event: string, hash: string) => `[hooks.state.${JSON.stringify(`${file}:${event}:0:0`)}]\n${hash}\n\n`
+  install()
+  const config = join(tmp, 'codex', 'config.toml')
+  const before = existsSync(config) ? readFileSync(config, 'utf8') : ''
+  assert.equal(codex(), 'needs-approval')
+  writeFileSync(config, before + entry('session_start', 'trusted_hash = "sha256:a"') + entry('user_prompt_submit', 'enabled = false'))
+  assert.equal(codex(), 'needs-approval')
+  writeFileSync(config, before + entry('session_start', 'trusted_hash = "sha256:a"') + entry('user_prompt_submit', 'trusted_hash = "sha256:b"'))
+  assert.equal(codex(), 'installed')
+  writeFileSync(config, before)
+})
+
 test('statuses', () => {
   const db = openDb(':memory:')
   rmSync(join(tmp, 'codex'), { recursive: true })

@@ -1,11 +1,11 @@
 {
-  "name": "yours-dev",
+  "name": "saidonce",
   "private": true,
   "version": "0.1.0",
   "description": "Never write a handoff doc again. Claude Code, Antigravity, Codex and Hermes automatically know your latest decisions and rules.",
   "type": "module",
   "bin": {
-    "yours": "dist/cli.js"
+    "saidonce": "dist/cli.js"
   },
   "files": [
     "dist",
@@ -23,6 +23,7 @@
   "devDependencies": {
     "@fontsource-variable/inter": "^5.3.2",
     "@huggingface/tokenizers": "^0.3.0",
+    "@lobehub/icons-static-svg": "^1.107.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

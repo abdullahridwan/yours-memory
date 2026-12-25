@@ -2,26 +2,13 @@ import { createHash } from 'node:crypto'
 import { projectGroup, tx } from './db.ts'
 import type { DB } from './db.ts'
 import { cosine, fromBlob, lexicalSimilarity, toBlob } from './embed.ts'
+import { CUE, splitStatements } from './statements.ts'
 import type { CheckInput, CheckOutput, Checker, Embedder } from './types.ts'
 
-export const CUE = /\b(use[sd]?|using|switch\w*|instead|no longer|always|never|must|do not|don['’]?t|prefer\w*|decid\w+|let['’]?s|go(?:ing)? with|drop\w*|remove[sd]?|rename\w*|replac\w+|migrat\w+|revert\w*|moved? to|from now on|actually|only|scrap\w*|deprecat\w+|supersed\w+|convention|rule|keep|stick|make sure|avoid|should|chang\w+|chose|choose|stop)\b/i
+export { CUE, splitStatements }
 
 type Kind = 'rule' | 'decision'
 type Row = Record<string, any>
-
-export function splitStatements(text: string): string[] {
-  const plain = text.replace(/(```|~~~)[\s\S]*?(\1|$)/g, '\n')
-  const out: string[] = []
-  for (const raw of plain.split(/\r?\n/)) {
-    if (/^\s*>/.test(raw)) continue
-    const line = raw.replace(/^\s*(?:(?:[-*+•#]+|\d+[.)])\s+|\[[ xX]\]\s*)+/, '')
-    for (const part of line.split(/(?<=[.!?])(?<!\b(?:e\.g|i\.e|vs|etc)\.)\s+/i)) {
-      const s = part.trim()
-      if (s.length >= 8 && /\p{L}/u.test(s)) out.push(s.slice(0, 400))
-    }
-  }
-  return out
-}
 
 const YES = String.raw`yes|yep|yeah|yup|sure|ok|okay|sounds good|looks good|lgtm|perfect|great|agreed|approved|correct|go ahead|do it|do that|do this|do so|ship it|proceed|go for it|go with (?:that|it|this)|use that|lets do (?:it|that|this)|that works|works for me`
 const APPROVAL = new RegExp(`^(?:(?:${YES})(?: |$))+$`)
@@ -334,7 +321,10 @@ function deadEnd(db: DB, turn: Row): void {
 
 async function compile(db: DB, embedder: Embedder, checker: Checker, limit: number): Promise<number> {
   const off = checker.mode === 'off'
-  const turns = db.prepare('SELECT * FROM turns WHERE compiled=0 ORDER BY created_at, agent, session_id, key LIMIT ?').all(limit) as Row[]
+  // Newest first, so a live chat never waits behind an imported backlog. Times decide what replaces what, not this order.
+  const turns = db.prepare('SELECT * FROM turns WHERE compiled=0 ORDER BY created_at DESC, agent, session_id, key LIMIT ?').all(limit) as Row[]
+  const lastId = turns.reduce((max, t) => Math.max(max, t.id), 0)
+  const arrived = db.prepare("SELECT 1 FROM turns WHERE compiled=0 AND role='user' AND id>? AND created_at>? LIMIT 1")
   const jobs = turns.map(t => prepare(db, t, off))
   const vectors: Vectors = new Map()
   /** Without vectors the comparison falls back to shared words, so a broken model never stops the work. */
@@ -366,6 +356,8 @@ async function compile(db: DB, embedder: Embedder, checker: Checker, limit: numb
   const calls = new Map<Job, Job[]>()
   const fill = (applied: number) => {
     while (next < jobs.length && flying < 2) {
+      // Something was said meanwhile: finish what is out and let the next run start with it.
+      if (next && arrived.get(lastId, turns[0]!.created_at)) break
       const batch: Job[] = []
       let size = 0
       for (; next < jobs.length; next++) {
@@ -396,7 +388,7 @@ async function compile(db: DB, embedder: Embedder, checker: Checker, limit: numb
         if (!result.ok) break
         const made = Object.entries(result.out.items).flatMap(([id, v]) => (v ? [{ n: Number(id.slice(1)), text: v.text }] : []))
         ;(await embed(made.map(m => m.text))).forEach((v, k) => vecs.set(made[k]!.n, v))
-      }
+      } else if (job.statements.length) break
       tx(db, () => {
         // Re-read: ingest may have found the project since the turn was loaded.
         const now = db.prepare('SELECT * FROM turns WHERE id=? AND compiled=0').get(job.turn.id) as Row | undefined
