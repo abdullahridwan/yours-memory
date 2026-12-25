@@ -15,7 +15,7 @@ It works with **Claude Code, Codex, Antigravity, Hermes and Mistral Vibe**, on y
 You need [Node.js](https://nodejs.org) 22.13 or newer.
 
 ```sh
-git clone https://github.com/abdullahridwan/yours-sync.git yours-memory
+git clone https://github.com/abdullahridwan/yours-memory.git
 cd yours-memory
 npm ci
 npm run build
