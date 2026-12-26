@@ -1,6 +1,6 @@
 # Build contract
 
-Yours reads the session logs of Claude Code, Antigravity, Codex, Hermes and Mistral Vibe, works out the user's current rules and decisions, and injects a short briefing into every new session of any of them. "Yours" is a working title: user-visible names come from `APP` in `src/config.ts` where practical.
+Yours reads the session logs of Claude Code, Antigravity, Codex, Hermes and Mistral Vibe, works out the user's current rules and decisions, and injects a short briefing into every new session of any of them. User-visible names come from `APP` in `src/config.ts` where practical.
 
 `src/types.ts`, `src/config.ts`, `src/db.ts`, `package.json` and the tsconfigs are FROZEN. If one blocks you, do not edit it: work around it and say so in your report.
 
@@ -14,7 +14,6 @@ Yours reads the session logs of Claude Code, Antigravity, Codex, Hermes and Mist
 - Read-only on the real machine: never write under the real `~/.claude`, `~/.codex`, `~/.gemini`, `~/.hermes`. Never print real log text into your report.
 - Touch only the files you own. No git commits. Do not run `npm install`. Do not start long-lived processes, and kill anything you start.
 - Verify with `npx tsc --noEmit` (ignore errors in files you do not own) and `node --test test/<yours>.test.ts`.
-- Reference implementation in Python: `/Users/abdullahridwan/.gemini/antigravity/scratch/yours-live-harness/{store,daemon,inject,mcp_server}.py`. Port the proven logic, not the leases or guard.
 
 ## Modules and exports
 

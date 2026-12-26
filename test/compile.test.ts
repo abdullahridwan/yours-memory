@@ -190,7 +190,7 @@ test('checker off: one-off requests are not saved as decisions', async () => {
     'use mermaid JS for diagrams', 'use inter not satoshi then:']
   const dropped = ['use this code', 'use the dark side bar in this as well', 'use the design canvas pls and build', 'Use those files as they are.',
     'use ur canvas to make it better using html css', "Don't redraw or restyle them.", 'You must comply with our [Policies](https://example.com/p)',
-    'use coase again to find free museum tickets', 'use a new screenshot for me']
+    'use the browser again to find free museum tickets', 'use a new screenshot for me']
   for (const [i, text] of [...kept, ...dropped].entries()) turn(db, text, i + 1)
   await run(db, off)
   assert.deepEqual(active(db), [...kept].sort())

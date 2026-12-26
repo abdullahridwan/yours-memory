@@ -49,6 +49,6 @@ test('a clip never leaves part of a secret', () => {
 
 test('changing your mind in passing is looked at', async () => {
   const { CUE } = await import('../src/statements.ts')
-  for (const said of ['no nvm i like saidonce and port 4242', 'nevermind, the blue one', 'ok back to tabs']) assert.match(said, CUE)
+  for (const said of ['no nvm i like the first name and port 4242', 'nevermind, the blue one', 'ok back to tabs']) assert.match(said, CUE)
   assert.doesNotMatch('looks good to me', CUE)
 })
