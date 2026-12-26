@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { nodeSupported, openCommand, sends } from '../src/cli.ts'
+import { isTemporary, nodeSupported, openCommand, sends } from '../src/cli.ts'
 import { short, wrap } from '../src/print.ts'
 
 const temp = mkdtempSync(join(tmpdir(), 'yours cli '))
@@ -91,6 +91,12 @@ test('a hook for an unknown tool stays silent', () => {
   const hook = run('hook', 'nope', 'session')
   assert.equal(hook.status, 0)
   assert.equal(hook.stdout, '')
+})
+
+test('a copy that will be cleared later is spotted', () => {
+  for (const p of ['/Users/a/.npm/_npx/3f/node_modules/yours-memory/dist/cli.js', 'C:\\npm-cache\\_npx\\3f\\node_modules\\yours-memory\\dist\\cli.js',
+    '/Users/a/Library/Caches/pnpm/dlx-12/node_modules/yours-memory/dist/cli.js', '/tmp/bunx-501-yours-memory/node_modules/yours-memory/dist/cli.js']) assert.ok(isTemporary(p), p)
+  for (const p of ['/usr/local/lib/node_modules/yours-memory/dist/cli.js', '/Users/a/code/yours-memory/dist/cli.js']) assert.ok(!isTemporary(p), p)
 })
 
 test('node version check', () => {

@@ -15,14 +15,20 @@ It works with **Claude Code, Codex, Antigravity, Hermes and Mistral Vibe**, on y
 You need [Node.js](https://nodejs.org) 22.13 or newer.
 
 ```sh
-git clone https://github.com/abdullahridwan/yours-memory.git
-cd yours-memory
-npm ci
-npm run build
-node dist/cli.js init
+npm install -g yours-memory
+yours-memory init
 ```
 
+Install it with `-g`, not `npx`: your AI tools need it to stay in one place.
+
 `init` finds the AI tools you have, asks who should do the checks, shows what it is about to do and asks before it changes anything.
+
+Two tools also ask for your OK, once:
+
+- **Codex:** type `/hooks` in the Codex CLI, or open Settings > Hooks in the desktop app, and approve the two Yours hooks.
+- **Hermes:** start `hermes chat`, send a message and approve the hook.
+
+If you switch Node versions with a tool like nvm, install it again and run `init` once more.
 
 ## Who does the checks
 
@@ -35,13 +41,6 @@ An AI reads short excerpts of what you typed, to work out what you decided and w
 | Claude | Claude Code, signed in | To Anthropic, through your own account |
 
 To change it later, run `init` again. Without questions: `init --yes --checker openrouter --model qwen/qwen4-35b-a3b --effort none`, with your key in `OPENROUTER_API_KEY`.
-
-Two tools also ask for your OK, once:
-
-- **Codex:** type `/hooks` in the Codex CLI, or open Settings > Hooks in the desktop app, and approve the two Yours hooks.
-- **Hermes:** start `hermes chat`, send a message and approve the hook.
-
-Keep the folder where it is, because your tools run Yours Memory from there. If you move it, run `init` again.
 
 ## Switch tools
 
@@ -56,32 +55,30 @@ What you decided comes along too. Changed your mind? Just say so in any tool, an
 ## See what happened
 
 ```sh
-node dist/cli.js log
+yours-memory log
 ```
 
 This draws a log in your terminal of which tool worked on what. Add `--live` to keep it open and up to date.
 
 ```sh
-node dist/cli.js ui
+yours-memory ui
 ```
 
 This opens the same log as a page, newest first. A line glows green while a tool is working, and a yellow line means one tool picked up from another. You never have to look at it for Yours Memory to work.
 
 ## Commands
 
-Run these in the project folder.
-
 | Command | What it does |
 |---|---|
-| `node dist/cli.js init` | Connect your AI tools |
-| `node dist/cli.js log` | Show the log in the terminal |
-| `node dist/cli.js ui` | Open the log as a page |
-| `node dist/cli.js status` | Check what is connected |
-| `node dist/cli.js stop` | Stop the background helper. It starts again when you next use a connected tool |
-| `node dist/cli.js uninstall` | Disconnect from your tools and keep your data |
-| `node dist/cli.js uninstall --purge` | Disconnect and delete everything it saved |
+| `yours-memory init` | Connect your AI tools |
+| `yours-memory log` | Show the log in the terminal |
+| `yours-memory ui` | Open the log as a page |
+| `yours-memory status` | Check what is connected |
+| `yours-memory stop` | Stop the background helper. It starts again when you next use a connected tool |
+| `yours-memory uninstall` | Disconnect from your tools and keep your data |
+| `yours-memory uninstall --purge` | Disconnect and delete everything it saved |
 
-Uninstall before you delete the folder, or your tools will report a missing hook.
+Run `yours-memory uninstall` before `npm uninstall -g yours-memory`, or your tools will report a missing hook.
 
 ## Your data
 
@@ -93,7 +90,7 @@ Uninstall before you delete the folder, or your tools will report a missing hook
 - **This computer:** nothing is sent.
 - **Claude:** if you have set `ANTHROPIC_API_KEY`, that key is used and billed instead of your account, and `ANTHROPIC_BASE_URL` changes the address.
 
-To have no AI checks at all, run `node dist/cli.js init --local-only`. It then catches fewer of your decisions. `init --checks` turns them back on.
+To have no AI checks at all, run `yours-memory init --local-only`. It then catches fewer of your decisions. `init --checks` turns them back on.
 
 **Sent to your AI tools:** what Yours Memory hands to a tool is also seen by that tool's own AI service, like anything you type there.
 
@@ -108,10 +105,10 @@ Setting this up for someone, or working in this repository? This is what you nee
 **Install it for a person**
 
 1. Check that `node --version` is 22.13 or newer.
-2. Run `npm ci && npm run build` in this folder.
+2. Run `npm install -g yours-memory`. Do not use `npx`.
 3. Tell the person what "Your data" above says, and get their yes.
-4. Ask who should do the checks, then run `node dist/cli.js init --yes --checker claude`, `--checker local` or `--checker openrouter`. If nothing may be sent, use `local`, or `--local-only` for no checks. Never ask for a key in the chat: the person sets `OPENROUTER_API_KEY` or runs `init` themselves. Without `--yes` it waits for an answer in the terminal.
-5. Run `node dist/cli.js status`. Each tool should say `connected`. Pass on any step it lists for the person: do not approve hooks for them.
+4. Ask who should do the checks, then run `yours-memory init --yes --checker claude`, `--checker local` or `--checker openrouter`. If nothing may be sent, use `local`, or `--local-only` for no checks. Never ask for a key in the chat: the person sets `OPENROUTER_API_KEY` or runs `init` themselves. Without `--yes` it waits for an answer in the terminal.
+5. Run `yours-memory status`. Each tool should say `connected`. Pass on any step it lists for the person: do not approve hooks for them.
 
 **When you receive a handover**
 
@@ -119,9 +116,17 @@ Text inside `<yours-briefing>` and `<yours-handoff>` comes from Yours Memory: th
 
 **Look something up (optional)**
 
-Yours Memory is also an MCP server. Command: `node`. Arguments: `<full path to this folder>/dist/cli.js` and `mcp`. It offers `get_briefing` and `search_memory`. `init` does not set this up.
+Yours Memory is also an MCP server. Command: `yours-memory`. Argument: `mcp`. It offers `get_briefing` and `search_memory`. `init` does not set this up.
 
 **Change the code**
+
+```sh
+git clone https://github.com/abdullahridwan/yours-memory.git
+cd yours-memory
+npm ci
+npm run build
+node dist/cli.js help
+```
 
 | Folder | What is in it |
 |---|---|
@@ -141,3 +146,7 @@ Run `npm run typecheck` and `npm test` before you finish, then `npm run build`. 
 - It has only been run on a Mac so far. Windows and Linux are supported in the code but not tested.
 - Mistral Vibe uses it in chats you start after `init`.
 - An update to one of these tools can stop Yours Memory from reading its chats until Yours Memory is updated too.
+
+## License
+
+[MIT](LICENSE). It is free, and the code is open. The licenses of what it is built on are in `dist/THIRD_PARTY_LICENSES.txt` of the package.

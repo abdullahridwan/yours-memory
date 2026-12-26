@@ -1,8 +1,27 @@
 {
   "name": "yours-memory",
-  "private": true,
   "version": "0.1.0",
   "description": "Hit your limit? Switch AI tools and keep going. The next one already knows what you decided.",
+  "license": "MIT",
+  "author": "Abdullah Ridwan",
+  "homepage": "https://github.com/abdullahridwan/yours-memory#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/abdullahridwan/yours-memory.git"
+  },
+  "bugs": "https://github.com/abdullahridwan/yours-memory/issues",
+  "keywords": [
+    "ai",
+    "memory",
+    "claude-code",
+    "codex",
+    "antigravity",
+    "mistral-vibe",
+    "hermes",
+    "coding-agent",
+    "cli",
+    "mcp"
+  ],
   "type": "module",
   "bin": {
     "yours-memory": "dist/cli.js"
@@ -19,7 +38,8 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p ui",
     "test": "node --experimental-strip-types --test --test-timeout=90000 \"test/*.test.ts\" \"test/agents/*.test.ts\"",
     "accuracy": "node --env-file-if-exists=.env --experimental-strip-types --disable-warning=ExperimentalWarning scripts/accuracy.ts",
-    "dev": "node --experimental-strip-types src/cli.ts"
+    "dev": "node --experimental-strip-types src/cli.ts",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
     "@fontsource-variable/inter": "^5.3.2",

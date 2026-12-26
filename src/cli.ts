@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { existsSync, readdirSync, realpathSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { checksOffPath, COMMAND, dataDir, dbPath, logPath, modelDir, NAME, VERSION } from './config.ts'
 import { alert, banner, bold, cross, progress, quiet, row, say, short, tick, wrap } from './print.ts'
@@ -20,6 +21,9 @@ export function nodeSupported(version: string): boolean {
   if (major === 23) return minor >= 4
   return major >= 24
 }
+
+/** npx, pnpm dlx and bunx run from a cache that is cleared later, and the AI tools would be left calling a missing file. */
+export const isTemporary = (path: string) => /[\\/](?:_npx|dlx|dlx-[^\\/]+|bunx-[^\\/]+)[\\/]/.test(path)
 
 function hideSqliteWarning(): void {
   const printers = process.listeners('warning')
@@ -87,6 +91,13 @@ interface InitFlags { yes: boolean; localOnly: boolean; checks: boolean; checker
 
 async function init(flags: InitFlags): Promise<number> {
   const { yes, localOnly, checks } = flags
+  if (isTemporary(realpathSync(fileURLToPath(import.meta.url)))) {
+    say(`  ${alert()} ${wrap(`Your AI tools need ${NAME} to stay in one place, and this copy is temporary. Install it first:`, 4)}`)
+    say(`    ${bold(`npm install -g ${COMMAND}`)}`)
+    say(`    ${bold(`${COMMAND} init`)}`)
+    say('  Nothing was changed.')
+    return 1
+  }
   const { detectAgents, installHooks } = await import('./install.ts')
   const agents = detectAgents()
   if (!agents.length) {
