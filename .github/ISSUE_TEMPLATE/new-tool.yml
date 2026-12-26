@@ -1,0 +1,29 @@
+name: Ask for another tool
+description: You use an AI coding tool that does not work with Yours Memory yet
+title: "Please support "
+labels: [enhancement]
+body:
+  - type: input
+    id: tool
+    attributes:
+      label: Which tool?
+      description: Its name, and a link if you have one.
+    validations:
+      required: true
+  - type: dropdown
+    id: computer
+    attributes:
+      label: Your computer
+      options: [Mac, Windows, Linux]
+  - type: textarea
+    id: details
+    attributes:
+      label: Do you know where it saves its chats, or whether it has hooks?
+      description: It is fine to skip this. Please do not paste real chats.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Want to help?
+      options:
+        - label: I can try it out when it is ready
+        - label: I would like to add it myself

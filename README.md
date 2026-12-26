@@ -151,6 +151,10 @@ Run `npm run typecheck` and `npm test` before you finish, then `npm run build`. 
 - Mistral Vibe uses it in chats you start after `init`.
 - An update to one of these tools can stop Yours Memory from reading its chats until Yours Memory is updated too.
 
+## Help out
+
+Something broke, or your tool is missing? [Tell us](https://github.com/abdullahridwan/yours-memory/issues/new/choose). Want to add a tool yourself? [Here is how](CONTRIBUTING.md).
+
 ## License
 
 [MIT](LICENSE). It is free, and the code is open. The licenses of what it is built on are in `dist/THIRD_PARTY_LICENSES.txt` of the package.

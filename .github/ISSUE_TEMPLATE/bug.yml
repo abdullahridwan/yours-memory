@@ -1,0 +1,33 @@
+name: Something broke
+description: Yours Memory did not do what you expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "**This is public.** Please remove anything private, such as keys, chats and folder names."
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what you got instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: tools
+    attributes:
+      label: Which AI tools were you using?
+      multiple: true
+      options: [Claude Code, Codex, Antigravity, Hermes, Mistral Vibe]
+  - type: dropdown
+    id: computer
+    attributes:
+      label: Your computer
+      options: [Mac, Windows, Linux]
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: What does it say when you run "yours-memory status"?
+      description: If it did not install, paste the error instead.
+      render: text
