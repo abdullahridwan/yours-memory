@@ -80,6 +80,9 @@ export interface TimelineEntry {
 
 /** Where a stretch of work stands, read from its last message. */
 export type WorkState = 'working' | 'waiting' | 'limit' | 'replied' | 'stopped'
+export const STATE_LABEL: Record<WorkState, string> = {
+  working: 'Working now', waiting: 'Waiting for you', limit: 'Hit its limit', replied: 'Replied', stopped: 'Stopped midway',
+}
 /** title is the person's own words. */
 export type LogLine = { id: string; agent: Agent; at: number; projectId: number | null; projectName: string | null } & (
   | { type: 'work'; title: string; state: WorkState }

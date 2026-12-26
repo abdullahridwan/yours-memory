@@ -4,11 +4,9 @@ import { basename, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { parseArgs } from 'node:util'
 import { checksOffPath, COMMAND, dataDir, dbPath, logPath, modelDir, NAME, VERSION } from './config.ts'
+import { alert, banner, bold, cross, progress, quiet, row, say, short, tick, wrap } from './print.ts'
 import { AGENTS, AGENT_LABEL } from './types.ts'
-import type { Agent, HookState, Status } from './types.ts'
-
-const bold = (s: string) => process.stdout.isTTY && !process.env.NO_COLOR ? `\x1b[1m${s}\x1b[22m` : s
-const say = (s = '') => console.log(s)
+import type { Agent, HookState, LogLine, Status } from './types.ts'
 
 /** How to type a command again, whether installed or run from source. */
 function command(args: string): string {
@@ -73,59 +71,57 @@ function ask(question: string): Promise<boolean> {
 async function fetchModel(): Promise<void> {
   const { modelReady, downloadModel } = await import('./embed.ts')
   if (modelReady()) return
-  say('Downloading a small language model from huggingface.co. It runs on this computer.')
-  let shown = -1
+  const bar = progress('Downloading')
   try {
-    await downloadModel((done, total) => {
-      const percent = total ? Math.floor(done / total * 100) : 0
-      if (!process.stdout.isTTY || percent === shown) return
-      shown = percent
-      process.stdout.write(`\r  ${percent}% `)
-    })
-    if (shown >= 0) process.stdout.write('\n')
-    say('Model ready.')
+    await downloadModel(bar.at)
+    bar.end()
+    say(`  ${tick()} Language model downloaded`)
   } catch (e) {
-    if (shown >= 0) process.stdout.write('\n')
-    say(`The download did not work (${(e as Error).message}).`)
-    say(`${NAME} will carry on with simpler word matching. Run init again later to retry.`)
+    bar.end()
+    say(`  ${alert()} ${wrap(`The language model did not download (${(e as Error).message}). ${NAME} works without it, but matches words more simply. Run init again to retry.`, 4)}`)
   }
+}
+
+/** Where excerpts go, in one line. It has to be true for this computer, so it is worked out and not fixed text. */
+export function sends(mode: 'off' | 'api-key' | 'claude-cli', turnedOff: boolean, baseUrl = process.env.ANTHROPIC_BASE_URL): string {
+  const what = 'short chat excerpts, with the passwords and keys it recognises removed,'
+  if (mode === 'claude-cli') return `${what} to Anthropic through your own Claude account`
+  if (mode === 'api-key') return `${what} to ${baseUrl && !/^https:\/\/api\.anthropic\.com\/?$/.test(baseUrl) ? `${baseUrl} (set in ANTHROPIC_BASE_URL)` : 'Anthropic'}, billed to your ANTHROPIC_API_KEY`
+  if (turnedOff) return 'nothing to Anthropic'
+  return `nothing yet. If you add Claude Code later: ${what} to Anthropic through your own Claude account`
 }
 
 async function init(yes: boolean, localOnly: boolean, checks: boolean): Promise<number> {
   const { detectAgents, installHooks } = await import('./install.ts')
   const agents = detectAgents()
   if (!agents.length) {
-    say(`No supported AI tool was found. ${NAME} works with ${AGENTS.map(a => AGENT_LABEL[a]).join(', ')}.`)
-    say('Nothing was changed.')
+    say(`  No supported AI tool was found. ${NAME} works with ${AGENTS.map(a => AGENT_LABEL[a]).join(', ')}.`)
+    say('  Nothing was changed.')
     return 1
   }
-  say(bold(`${NAME} reads the chat history your AI tools already keep on this computer.`))
-  say('So you can stop in one tool and continue in another.')
-  say()
-  say(`Found: ${agents.map(a => AGENT_LABEL[a]).join(', ')}`)
-  say()
-  say('What happens if you continue:')
-  say('  Reads: the last 14 days of chats from these tools.')
-  say(`  Stores: everything in ${dataDir()} on this computer.`)
-  say('  Sends to Anthropic: short excerpts of your chats, through your own Claude account.')
-  say('    Passwords and keys it recognises are removed first.')
-  say(`    To keep everything on this computer, run: ${command('init --local-only')}`)
-  say('  Downloads: a small language model from huggingface.co.')
-  say('  Changes: adds a hook to the settings of each tool above (the old file is backed up).')
   const { detectMode } = await import('./checker.ts')
-  const mode = localOnly ? 'off' : checks && process.env.YOURS_CHECKER !== 'off' ? detectMode(true) : detectMode()
-  if (mode === 'api-key') say('  Note: ANTHROPIC_API_KEY is set, so these checks are billed to that key.')
-  if (mode === 'api-key' && process.env.ANTHROPIC_BASE_URL) say('  Note: ANTHROPIC_BASE_URL is set, so these checks go to that address instead of Anthropic.')
-  if (mode === 'off') say('  Right now this check is off, so nothing is sent to Anthropic.')
+  const turnedOff = localOnly || process.env.YOURS_CHECKER === 'off' || (!checks && existsSync(checksOffPath()))
+  const mode = turnedOff ? 'off' : detectMode(checks)
+  banner([bold(NAME), 'Stop in one AI tool. Continue in another.', quiet(`Found: ${agents.map(a => AGENT_LABEL[a]).join(', ')}`)])
+  say()
+  row('Reads', 'your last 14 days of chats with these tools')
+  row('Keeps', `what it saves in ${short(dataDir())}, on this computer`)
+  row('Sends', sends(mode, turnedOff))
+  row('Adds', 'a hook to the settings of each tool (the old file is backed up)')
+  row('Downloads', 'a small language model from huggingface.co, once')
+  if (!turnedOff) {
+    say()
+    say(`  To send nothing to Anthropic: ${bold(command('init --local-only'))}`)
+  }
   say()
   if (!yes) {
     if (!process.stdin.isTTY) {
-      say('There is no one here to answer, so nothing was changed.')
-      say(`If you agree, run: ${command('init --yes')}`)
+      say('  There is no one here to answer, so nothing was changed.')
+      say(`  If you agree, run: ${command('init --yes')}`)
       return 1
     }
-    if (!await ask('Continue? (y/n) ')) {
-      say('Nothing was changed.')
+    if (!await ask(`  ${bold('Set it up?')} (y/n) `)) {
+      say('  Nothing was changed.')
       return 0
     }
   }
@@ -136,26 +132,27 @@ async function init(yes: boolean, localOnly: boolean, checks: boolean): Promise<
   else if (checks) rmSync(checksOffPath(), { force: true })
   // Always restart it: a running one may come from an older build, or a folder that has moved.
   await stopDaemon()
-  await fetchModel()
   say()
+  await fetchModel()
   const results = installHooks(agents)
   for (const r of results) {
-    say(`  ${AGENT_LABEL[r.agent]}: ${!r.ok ? 'not connected' : r.changed ? 'connected' : 'already connected'}`)
-    if (!r.ok && r.note) say(`    ${r.note}`)
+    say(`  ${!r.ok ? cross() : r.note ? alert() : tick()} ${AGENT_LABEL[r.agent]} ${!r.ok ? 'not connected' : r.note ? 'needs your approval' : r.changed ? 'connected' : 'already connected'}`)
+    if (!r.ok && r.note) say(`    ${wrap(r.note, 4)}`)
   }
   if (!results.some(r => r.ok)) return 1
-  say()
-  say(await startDaemon()
-    ? `${NAME} is running and reading your recent chats.`
-    : `${NAME} did not start yet. It will try again when you use your AI tools. Log: ${logPath()}`)
+  if (await startDaemon()) say(`  ${tick()} Running, and reading your recent chats`)
+  else say(`  ${alert()} ${wrap(`Not started yet. It tries again when you use your AI tools. Log: ${short(logPath())}`, 4)}`)
   const steps = results.flatMap(r => r.ok && r.note ? [r.note] : [])
   if (steps.length) {
     say()
-    say(bold(steps.length > 1 ? `${steps.length} more steps for you` : 'One more step for you'))
-    for (const step of steps) say(`  ${step}`)
+    say(`  ${bold(steps.length > 1 ? `${steps.length} steps left for you` : 'One step left for you')}`)
+    for (const step of steps) say(`  ${alert()} ${wrap(step, 4)}`)
   }
   say()
-  say(`See what it learned: ${command('ui')}`)
+  say(`  ${bold(steps.length ? 'Then try it' : 'Try it')}`)
+  say(`  Open another tool in the same project folder and type ${bold('continue')}`)
+  say(`  To see who did what: ${bold(command('log'))}`)
+  say()
   return results.every(r => r.ok) ? 0 : 1
 }
 
@@ -172,10 +169,66 @@ async function ui(): Promise<number> {
   }
   const { code } = await api<{ code: string }>('POST', '/api/link', {})
   const url = `http://127.0.0.1:${info.port}/#code=${code}`
-  say(`Opening ${NAME}. If nothing appears, paste this into your browser (it works once, for 5 minutes):`)
-  say(url)
+  say(`  Opening ${NAME} in your browser.`)
+  say('  Nothing there? Paste this in. It works once, for 5 minutes:')
+  say(`  ${url}`)
   await openBrowser(url)
   return 0
+}
+
+async function log(all: boolean, live: boolean): Promise<number> {
+  if (!existsSync(dbPath())) {
+    say(`  ${NAME} is not set up yet. Run: ${bold(command('init'))}`)
+    return 0
+  }
+  // The helper reads the chats, so without it the log would be out of date.
+  await startDaemon()
+  const [{ openDb }, { buildLog }, { drawLog }] = await Promise.all([import('./db.ts'), import('./log.ts'), import('./timeline.ts')])
+  const db = openDb()
+  try {
+    const columns = () => process.stdout.columns || 80
+    if (live && process.stdout.isTTY) return await watch(() => buildLog(db, { limit: 100 }), (lines, lit) => drawLog(lines, { columns: columns(), lit }))
+    const lines = buildLog(db, { limit: all ? 500 : 10 })
+    if (!lines.length) say('  Nothing here yet. Use one of your AI tools and it shows up here.')
+    for (const line of drawLog(lines, { columns: columns() })) say(line)
+    if (lines.length && process.stdout.isTTY) say(`\n  ${quiet(`Watch it live: ${command('log --live')}`)}\n`)
+    return 0
+  } finally {
+    db.close()
+  }
+}
+
+/** Redraws the newest part that fits until Ctrl-C, on a screen of its own so the scrollback stays as it was. */
+function watch(read: () => LogLine[], show: (lines: LogLine[], lit: boolean) => string[]): Promise<number> {
+  return new Promise((done, fail) => {
+    let beat = 0
+    let lines: LogLine[] = []
+    const end = () => {
+      clearInterval(timer)
+      process.stdout.off('resize', draw)
+      process.off('SIGINT', stop).off('SIGTERM', stop)
+      process.stdout.write('\x1b[?25h\x1b[?1049l')
+    }
+    const stop = () => { end(); done(0) }
+    const draw = () => {
+      try {
+        if (beat % 3 === 0) lines = read()
+        const lit = beat++ % 2 === 0
+        const room = Math.max(3, (process.stdout.rows || 24) - 2)
+        const shown = show(lines, lit).slice(-room)
+        const body = lines.length ? shown : ['', '  Nothing here yet. Use one of your AI tools and it shows up here.']
+        process.stdout.write('\x1b[H' + body.map(l => l + '\x1b[K').join('\n') + `\n\x1b[K\n  ${quiet('Live. Press Ctrl-C to close.')}\x1b[J`)
+      } catch (e) {
+        end()
+        fail(e)
+      }
+    }
+    process.stdout.write('\x1b[?1049h\x1b[?25l')
+    const timer = setInterval(draw, 1000)
+    process.on('SIGINT', stop).on('SIGTERM', stop)
+    process.stdout.on('resize', draw)
+    draw()
+  })
 }
 
 const HOOK_WORDS: Record<HookState, string> = {
@@ -189,7 +242,7 @@ async function status(): Promise<number> {
   const { pingDaemon } = await import('./lifecycle.ts')
   const live = await pingDaemon(1000)
   if (!live && !existsSync(dbPath())) {
-    say(`${NAME} is not set up yet. Run: ${command('init')}`)
+    say(`  ${NAME} is not set up yet. Run: ${bold(command('init'))}`)
     return 0
   }
   let agents = live?.agents
@@ -199,27 +252,35 @@ async function status(): Promise<number> {
     const db = openDb()
     try { agents = agentStatuses(db) } finally { db.close() }
   }
-  say(bold(`${NAME} ${live ? 'is running' : 'is not running right now. It starts by itself when you use your AI tools.'}`))
+  say()
+  say(`  ${bold(`${NAME} is ${live ? 'running' : 'not running right now'}`)}`)
+  if (!live) say('  It starts by itself when you use your AI tools.')
+  say()
+  const wide = Math.max(...agents.map(a => a.label.length)) + 2
   for (const a of agents) {
-    const seen = a.lastSeenAt ? `, last chat ${new Date(a.lastSeenAt).toLocaleDateString()}` : ''
-    say(`  ${a.label}: ${HOOK_WORDS[a.hook]}${seen}`)
-    if (a.note) say(`    ${a.note}`)
+    const sign = a.hook === 'installed' ? tick() : a.hook === 'needs-approval' ? alert() : a.hook === 'not-installed' ? cross() : ' '
+    const seen = a.lastSeenAt ? quiet(`, last chat ${new Date(a.lastSeenAt).toLocaleDateString()}`) : ''
+    const line = `${a.label.padEnd(wide)}${HOOK_WORDS[a.hook]}`
+    say(`  ${sign} ${a.hook === 'agent-not-found' ? quiet(line) : line}${seen}`)
+    if (a.note) say(`${' '.repeat(wide + 4)}${wrap(a.note, wide + 4)}`)
   }
+  say()
   if (live) {
-    say(`Saved: ${live.counts.items} rules and decisions from ${live.counts.projects} projects.`)
-    say(`Checking with Claude: ${live.checker === 'off' ? 'off' : live.checkerError ? `not working, ${live.checkerError}` : 'on'}`)
-    if (live.pendingChecks) say(`Waiting to be checked: ${live.pendingChecks}`)
-    if (live.embeddings === 'missing') say('Using simple word matching (the language model is not downloaded).')
+    row('Saved', `${live.counts.items} rules and decisions from ${live.counts.projects} projects`)
+    row('Checks', live.checker === 'off' ? 'off, nothing is sent to Anthropic' : live.checkerError ? `not working, ${live.checkerError}` : 'on, with Claude')
+    if (live.pendingChecks) row('Waiting', `${live.pendingChecks} to be checked`)
+    if (live.embeddings === 'missing') row('Matching', 'by simple words (the language model is not downloaded)')
   }
-  say(`Your data: ${dataDir()}`)
+  row('Data', short(dataDir()))
+  say()
   return 0
 }
 
 async function stop(): Promise<number> {
   const { stopDaemon } = await import('./lifecycle.ts')
   say(await stopDaemon()
-    ? `${NAME} stopped. It starts again when you next use a connected AI tool.`
-    : `${NAME} was not running.`)
+    ? `  ${tick()} Stopped. It starts again when you next use a connected AI tool.`
+    : `  ${NAME} was not running.`)
   return 0
 }
 
@@ -230,26 +291,26 @@ async function uninstall(purge: boolean): Promise<number> {
   for (const r of results) {
     if (!r.ok) failed = true
     if (r.ok && !r.changed) continue
-    say(`  ${AGENT_LABEL[r.agent]}: ${r.ok ? 'disconnected' : 'could not be changed'}`)
-    if (r.note) say(`    ${r.note}`)
+    say(`  ${r.ok ? tick() : cross()} ${AGENT_LABEL[r.agent]} ${r.ok ? 'disconnected' : 'could not be changed'}`)
+    if (r.note) say(`    ${wrap(r.note, 4)}`)
   }
   const { stopDaemon, pingDaemon } = await import('./lifecycle.ts')
   await stopDaemon()
   const running = await pingDaemon(500)
   if (failed || running) {
-    say(failed ? 'Some tools still have the hook. Fix the files above and run uninstall again.' : `${NAME} is still running.`)
-    say(`Your data was kept in ${dataDir()}`)
+    say(`  ${alert()} ${failed ? wrap('Some tools still have the hook. Fix the files above and run uninstall again.', 4) : `${NAME} is still running.`}`)
+    say(`  Your data was kept in ${short(dataDir())}`)
     return 1
   }
   if (!purge) {
-    say(`${NAME} is disconnected. Your data is still in ${dataDir()}`)
-    say(`To delete it too: ${command('uninstall --purge')}`)
+    say(`  Your data is still in ${short(dataDir())}`)
+    say(`  To delete it too: ${bold(command('uninstall --purge'))}`)
     return 0
   }
   // YOURS_HOME is set by hand and may hold other things, so only our own files go.
   const dir = resolve(dataDir())
   if (!existsSync(dir) || (process.env.YOURS_HOME && !existsSync(dbPath()))) {
-    say(`No ${NAME} data was found in ${dir}`)
+    say(`  No ${NAME} data was found in ${short(dir)}`)
     return 0
   }
   const remove = (path: string) => rmSync(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
@@ -260,8 +321,8 @@ async function uninstall(purge: boolean): Promise<number> {
     if (/^(yours\.db|daemon\.(json|log|lock|start)|token$|token\.|checks-off$|hooks-installed\.json$|backups$)/.test(name)) remove(join(dir, name))
   }
   removeEmpty(dir)
-  say(`${NAME} is disconnected and its data was deleted, including the settings backups.`)
-  if (existsSync(dir)) say(`${dir} still holds files that are not from ${NAME}, so the folder was kept.`)
+  say(`  ${tick()} Saved data deleted, including the settings backups`)
+  if (existsSync(dir)) say(`  ${wrap(`${short(dir)} still holds files that are not from ${NAME}, so the folder was kept.`, 2)}`)
   return 0
 }
 
@@ -284,19 +345,26 @@ async function hook(agent: string, moment: string): Promise<number> {
 }
 
 function help(): void {
-  say(bold(`${NAME} ${VERSION}`))
-  say(`${NAME} reads the chat history your AI tools already keep on this computer,`)
-  say('so you can stop in one and continue in another.')
+  banner([bold(NAME) + quiet(` ${VERSION}`), 'Stop in one AI tool. Continue in another.', quiet('It reads the chat history your tools already keep on this computer.')])
   say()
-  say(`Usage: ${command('<command>')}`)
-  say('  init                Set up (asks before changing anything; --yes skips the question)')
-  say('                      --local-only: never send anything to Anthropic (--checks turns it back on)')
-  say('  ui                  Open the page that shows what each tool worked on')
-  say('  status              Check that everything is connected')
-  say('  stop                Stop the background helper')
-  say('  uninstall           Disconnect from your AI tools (--purge also deletes your data)')
-  say('  mcp                 Run as an MCP server, for tools that support it')
-  say('  help                Show this text')
+  const line = (name: string, text: string) => say(`  ${bold(name.padEnd(12))}${text}`)
+  line('init', 'Set it up. Asks before it changes anything')
+  line('log', 'See which tool worked on what, right here')
+  line('ui', 'The same log as a page in your browser')
+  line('status', 'Check that everything is connected')
+  line('stop', 'Stop the background helper')
+  line('uninstall', 'Disconnect from your AI tools and keep your data')
+  line('mcp', 'Run as an MCP server, for tools that support it')
+  say()
+  row('Options', 'log --live              Keep the log open and up to date')
+  row('', 'log --all               Show more than the last 10')
+  row('', 'init --local-only       Never send anything to Anthropic')
+  row('', 'init --checks           Turn sending back on')
+  row('', 'init --yes              Set up without asking')
+  row('', 'uninstall --purge       Also delete your data')
+  say()
+  say(`  Start here: ${bold(command('init'))}`)
+  say()
 }
 
 export async function main(argv: string[]): Promise<number> {
@@ -310,10 +378,11 @@ export async function main(argv: string[]): Promise<number> {
     const { values, positionals } = parseArgs({
       args: argv,
       allowPositionals: true,
-      options: { yes: { type: 'boolean', short: 'y' }, purge: { type: 'boolean' }, 'local-only': { type: 'boolean' }, checks: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
+      options: { yes: { type: 'boolean', short: 'y' }, purge: { type: 'boolean' }, 'local-only': { type: 'boolean' }, checks: { type: 'boolean' }, all: { type: 'boolean' }, live: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
     })
     const name = values.help ? 'help' : positionals[0] ?? 'help'
     if (name === 'init') return await init(!!values.yes, !!values['local-only'], !!values.checks)
+    if (name === 'log') return await log(!!values.all, !!values.live)
     if (name === 'ui') return await ui()
     if (name === 'status') return await status()
     if (name === 'stop') return await stop()

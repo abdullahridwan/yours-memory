@@ -1,16 +1,13 @@
 import { useState } from 'react'
 import { ArrowRight } from 'lucide-react'
-import { AGENT_LABEL } from '../../src/types.ts'
-import type { Agent, LogLine, Project, Status, WorkState } from '../../src/types.ts'
+import { AGENT_LABEL, STATE_LABEL } from '../../src/types.ts'
+import type { Agent, LogLine, Project, Status } from '../../src/types.ts'
 import { AgentIcon, AgentName } from './AgentIcon.tsx'
 import { getLog } from './api.ts'
 import { byDay, hashFor, isReading, loggedProjects } from './logic.ts'
 import { Button, Empty, ErrorNote, Logo, usePoll } from './shared.tsx'
 
 const PAGE = 25
-const STATE: Record<WorkState, string> = {
-  working: 'Working now', waiting: 'Waiting for you', limit: 'Hit its limit', replied: 'Replied', stopped: 'Stopped midway',
-}
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
 
@@ -36,7 +33,7 @@ function Line({ line, showProject }: { line: LogLine; showProject: boolean }) {
         {showProject && line.projectName && <strong><bdi>{line.projectName}</bdi></strong>}
         <bdi className="log-title">{line.title}</bdi>
       </span>
-      <span className={`log-state log-state--${line.state}`}>{STATE[line.state]}</span>
+      <span className={`log-state log-state--${line.state}`}>{STATE_LABEL[line.state]}</span>
       {time}
     </li>
   )

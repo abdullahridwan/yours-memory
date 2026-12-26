@@ -123,7 +123,8 @@ Errors: `{ error: string }` with 400, 401, 403, 404, 413 or 500.
 `runMcp(): Promise<void>` stdio JSON-RPC (newline-delimited): tools `get_briefing`, `search_memory`. Reads through the daemon with a direct database fallback. `pin_rule` description says to use it only when the user asks. Exports `handleMessage(msg): Promise<object | null>` for tests.
 
 ### src/cli.ts
-`yours-memory init | ui | status | uninstall [--purge] | stop | mcp | hook | help`. Plain friendly output, no jargon, exit codes. `init`: find agents, say plainly what will be read, what is stored and what is sent to Anthropic, ask to continue (skip with `--yes`), download the model with progress, install hooks, start the daemon, print per-agent results and any approval step. `ui`: ensure the daemon, open `http://127.0.0.1:<port>/#code=<code>` in the browser per OS and also print the address. `uninstall`: remove hooks, stop the daemon, keep data unless `--purge`.
+Layout, color and wrapping live in `src/print.ts`. Piped output and `NO_COLOR` give plain text. `log` draws `buildLog` with `src/timeline.ts`, newest last; titles are cleaned of escape codes first.
+`yours-memory init | log [--live] [--all] | ui | status | uninstall [--purge] | stop | mcp | hook | help`. Plain friendly output, no jargon, exit codes. `init`: find agents, say plainly what will be read, what is stored and what is sent to Anthropic, ask to continue (skip with `--yes`), download the model with progress, install hooks, start the daemon, print per-agent results and any approval step. `ui`: ensure the daemon, open `http://127.0.0.1:<port>/#code=<code>` in the browser per OS and also print the address. `uninstall`: remove hooks, stop the daemon, keep data unless `--purge`.
 
 ### ui/
 Vite, React, Inter. Talks only to the routes above.

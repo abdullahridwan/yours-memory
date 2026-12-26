@@ -5,6 +5,9 @@ import type { BriefMoment } from '../types.ts'
 /** info.ts: plain facts. Also used by the page, so nothing from Node may be imported there. */
 export interface AgentInfo {
   label: string
+  /** Its book in the banner: the color, and the text on it. */
+  color: string
+  ink: string
   /** How people refer to it in a message such as "continue what codex did". */
   called: RegExp
   /** Folders the tool makes for a single chat, which say nothing about the project. Matched with forward slashes. */

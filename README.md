@@ -44,10 +44,16 @@ What you decided comes along too. Changed your mind? Just say so in any tool, an
 ## See what happened
 
 ```sh
+node dist/cli.js log
+```
+
+This draws a log in your terminal of which tool worked on what. Add `--live` to keep it open and up to date.
+
+```sh
 node dist/cli.js ui
 ```
 
-This opens one page: a log of which tool worked on what, newest first. A line glows green while a tool is working, and a yellow line means one tool picked up from another. You never have to look at it for Yours Memory to work.
+This opens the same log as a page, newest first. A line glows green while a tool is working, and a yellow line means one tool picked up from another. You never have to look at it for Yours Memory to work.
 
 ## Commands
 
@@ -56,7 +62,8 @@ Run these in the project folder.
 | Command | What it does |
 |---|---|
 | `node dist/cli.js init` | Connect your AI tools |
-| `node dist/cli.js ui` | Open the log |
+| `node dist/cli.js log` | Show the log in the terminal |
+| `node dist/cli.js ui` | Open the log as a page |
 | `node dist/cli.js status` | Check what is connected |
 | `node dist/cli.js stop` | Stop the background helper. It starts again when you next use a connected tool |
 | `node dist/cli.js uninstall` | Disconnect from your tools and keep your data |

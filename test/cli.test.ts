@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { nodeSupported, openCommand } from '../src/cli.ts'
+import { nodeSupported, openCommand, sends } from '../src/cli.ts'
+import { short, wrap } from '../src/print.ts'
 
 const temp = mkdtempSync(join(tmpdir(), 'yours cli '))
 after(() => rmSync(temp, { recursive: true, force: true, maxRetries: 5 }))
@@ -16,7 +17,8 @@ const env = {
   YOURS_HOME: join(temp, 'data'), YOURS_USER_HOME: temp, YOURS_CHECKER: 'off',
   CLAUDE_CONFIG_DIR: join(temp, '.claude'), CODEX_HOME: join(temp, '.codex'), HERMES_HOME: join(temp, '.hermes'),
 }
-const run = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { env, input: '', encoding: 'utf8' })
+const runWith = (more: NodeJS.ProcessEnv, ...args: string[]) => spawnSync(process.execPath, [cli, ...args], { env: { ...env, ...more }, input: '', encoding: 'utf8' })
+const run = (...args: string[]) => runWith({}, ...args)
 
 test('help works and unknown commands fail', () => {
   const help = run('help')
@@ -29,12 +31,34 @@ test('help works and unknown commands fail', () => {
 
 test('init without a terminal explains and changes nothing', () => {
   mkdirSync(join(temp, '.claude'))
-  const init = run('init')
+  // The key is never used: with no one to answer, setup stops before anything is sent.
+  const init = runWith({ YOURS_CHECKER: '', ANTHROPIC_API_KEY: 'test', ANTHROPIC_BASE_URL: '' }, 'init')
   assert.equal(init.status, 1, init.stderr)
   for (const part of [/Claude Code/, /last 14 days/, /Anthropic/, /init --local-only/, /--yes/]) assert.match(init.stdout, part)
   assert.equal(existsSync(join(temp, 'data')), false)
   assert.deepEqual(readdirSync(join(temp, '.claude')), [])
   assert.equal(init.stderr, '')
+  assert.doesNotMatch(init.stdout, /\x1b\[/)
+  assert.match(run('init').stdout, /nothing to Anthropic/)
+})
+
+test('setup says truthfully what is sent', () => {
+  assert.match(sends('claude-cli', false, ''), /to Anthropic through your own Claude account/)
+  assert.match(sends('api-key', false, ''), /to Anthropic, billed to your ANTHROPIC_API_KEY/)
+  assert.match(sends('api-key', false, 'https://api.anthropic.com'), /to Anthropic, billed/)
+  assert.match(sends('api-key', false, 'https://proxy.test'), /to https:\/\/proxy\.test/)
+  assert.equal(sends('off', true, ''), 'nothing to Anthropic')
+  // Off only because Claude Code is missing: it starts once that is installed.
+  assert.match(sends('off', false, ''), /nothing yet.*Anthropic/)
+})
+
+test('long text wraps under itself, and only in a terminal', () => {
+  const text = 'one two three four five six seven eight nine ten'
+  assert.equal(wrap(text, 4, Infinity), text)
+  const lines = wrap(text, 4, 30).split('\n')
+  assert.ok(lines.length > 1 && lines.every(l => l.length <= 30))
+  assert.ok(lines.slice(1).every(l => l.startsWith('    ')))
+  assert.equal(short('/home/me/.yours', '/home/me'), process.platform === 'win32' ? '/home/me/.yours' : '~/.yours')
 })
 
 test('status before setup creates nothing', () => {
