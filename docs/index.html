@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yours Memory: switch AI coding tools without explaining everything again</title>
+<meta name="description" content="Hit your limit in Claude Code? Open Codex, type continue, and it picks up where you stopped. Free and open source.">
+<meta property="og:title" content="Yours Memory">
+<meta property="og:description" content="Switch AI coding tools without explaining everything again.">
+<meta property="og:image" content="https://abdullahridwan.github.io/yours-memory/poster.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#F4A3A0">
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<style>
+@font-face { font-family: Inter; src: url(inter.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+:root { --ink: #22160F; --quiet: #6B6058; --line: #E2DBCF; --pink: #F4A3A0; --cream: #FBF7EE; }
+* { box-sizing: border-box; margin: 0; }
+body { font: 18px/1.55 Inter, system-ui, sans-serif; color: var(--ink); background: var(--cream); -webkit-font-smoothing: antialiased; }
+a { color: inherit; text-underline-offset: 3px; }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.wrap { width: min(1120px, 100% - 40px); margin-inline: auto; }
+.hero { background: var(--pink); }
+header { display: flex; align-items: center; justify-content: space-between; padding: 24px 0; }
+.name { display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: 20px; letter-spacing: -.03em; text-decoration: none; }
+.name img { width: 21px; height: 27px; }
+h1 { font-size: clamp(40px, 6.6vw, 80px); line-height: 1.02; letter-spacing: -.05em; font-weight: 600; max-width: 13em; margin-top: clamp(28px, 5vw, 60px); text-wrap: balance; }
+.lead { font-size: clamp(18px, 2vw, 21px); max-width: 35em; margin: 22px 0 28px; }
+.install { display: flex; align-items: center; background: #fff; border-radius: 12px; width: fit-content; max-width: 100%; }
+code { font: 16px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.install code { padding: 14px 18px; overflow-x: auto; white-space: nowrap; }
+button { font: 500 16px Inter, system-ui, sans-serif; color: var(--ink); background: none; border: 0; cursor: pointer; padding: 14px 18px; min-height: 48px; }
+.install button { border-left: 1px solid var(--line); min-width: 92px; }
+.film { position: relative; margin-top: 12px; }
+/* The top strip of the film repeats the name, so the page leaves it out. */
+video { display: block; width: 100%; aspect-ratio: 1920 / 930; object-fit: cover; object-position: bottom; background: var(--pink); }
+.film button { position: absolute; right: 0; top: 0; text-decoration: underline; text-underline-offset: 3px; }
+section { padding: clamp(56px, 8vw, 96px) 0 0; }
+h2 { font-size: clamp(30px, 4vw, 46px); line-height: 1.08; letter-spacing: -.04em; font-weight: 600; text-wrap: balance; }
+section > p { max-width: 38em; margin-top: 14px; }
+.tools { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 14px 34px; margin-top: 26px; font-weight: 500; }
+.tools li, th { display: flex; align-items: center; gap: 12px; }
+.tools img, th img { width: 26px; height: 26px; flex: none; }
+table { border-collapse: collapse; width: 100%; margin-top: 26px; text-align: left; }
+tr { border-top: 1px solid var(--line); }
+td, th { padding: 16px 20px 16px 0; font-weight: 500; vertical-align: top; }
+td { color: var(--quiet); font-weight: 400; }
+ol { padding: 0; list-style: none; counter-reset: n; margin-top: 26px; }
+ol li { counter-increment: n; border-top: 1px solid var(--line); padding: 18px 0; display: grid; grid-template-columns: 34px 1fr; }
+ol li::before { content: counter(n); color: var(--quiet); }
+ol code { background: #fff; border: 1px solid var(--line); border-radius: 7px; padding: 2px 8px; overflow-wrap: anywhere; }
+footer { margin-top: clamp(64px, 9vw, 110px); padding: 26px 0 40px; border-top: 1px solid var(--line); color: var(--quiet); display: flex; flex-wrap: wrap; gap: 8px 26px; }
+@media (max-width: 640px) {
+  .film { width: 100%; }
+  tr { display: block; padding: 14px 0; } td, th { padding: 2px 0; } td { display: block; }
+  thead { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="hero"><div class="wrap">
+  <header>
+    <a class="name" href="./"><img src="mark.svg" alt="">Yours Memory</a>
+    <a href="https://github.com/abdullahridwan/yours-memory">GitHub</a>
+  </header>
+  <main>
+    <h1>Switch AI tools without explaining everything again.</h1>
+    <p class="lead">You're halfway through something in Claude Code and it stops you. Open Codex, type “continue”, and it picks up where you left off.</p>
+    <div class="install"><code id="command">npm install -g yours-memory</code><button id="copy" type="button">Copy</button></div>
+    <div class="film">
+      <video src="open-book.mp4" poster="poster.jpg" muted loop playsinline preload="metadata" aria-label="An open book. On the left page, Claude Code is adding a save button and hits its limit in the middle of a word. On the right page, someone types continue in Codex, which finishes the work."></video>
+      <button id="play" type="button">Play</button>
+    </div>
+  </main>
+</div></div>
+<div class="wrap">
+  <section>
+    <h2>It works with the tools you already use.</h2>
+    <ul class="tools">
+      <li><img src="icons/claude-color.svg" alt="">Claude Code</li>
+      <li><img src="icons/codex-color.svg" alt="">Codex</li>
+      <li><img src="icons/antigravity-color.svg" alt="">Antigravity</li>
+      <li><img src="icons/hermesagent.svg" alt="">Hermes</li>
+      <li><img src="icons/mistral-color.svg" alt="">Mistral Vibe</li>
+    </ul>
+    <p>It's early. Switching between Claude Code and Codex on a Mac is tested in both directions. The other three are supported but newer, and so are Windows and Linux.</p>
+  </section>
+  <section>
+    <h2>Change your mind once.</h2>
+    <p>Say “always use grams, not cups” in one tool and the others know it too. When you change your mind, the newest decision wins.</p>
+  </section>
+  <section>
+    <h2>You pick the AI that remembers.</h2>
+    <p>An AI reads short excerpts of what you typed, to work out what you decided. Setup finds the ones you already have, and you choose the model and how hard it thinks.</p>
+    <table>
+      <thead><tr><td>Provider</td><td>What you need</td><td>Where excerpts go</td></tr></thead>
+      <tbody>
+        <tr><th scope="row"><img src="icons/claude-color.svg" alt="">Claude</th><td>Claude Code, signed in</td><td>To Anthropic, through your own account</td></tr>
+        <tr><th scope="row"><img src="icons/codex-color.svg" alt="">Codex</th><td>Codex, signed in</td><td>To OpenAI, through your own account</td></tr>
+        <tr><th scope="row"><img src="icons/openrouter.svg" alt="">OpenRouter</th><td>Your own key</td><td>To the model you pick</td></tr>
+        <tr><th scope="row"><img src="icons/ollama.svg" alt="">This computer</th><td>Ollama, a free app</td><td>Nowhere</td></tr>
+      </tbody>
+    </table>
+    <p>What it remembers is kept on your computer. There is no account to make.</p>
+  </section>
+  <section>
+    <h2>Three steps.</h2>
+    <ol>
+      <li><span>Install it with <code>npm install -g yours-memory</code>. You need Node.js 22.13 or newer.</span></li>
+      <li><span>Run <code>yours-memory init</code>. It shows what it will change and asks first.</span></li>
+      <li><span>Switch tools in the same project folder and type <code>continue</code>.</span></li>
+    </ol>
+  </section>
+  <footer><span>Free and open source, MIT license</span><a href="https://github.com/abdullahridwan/yours-memory">Code and docs on GitHub</a></footer>
+</div>
+<script>
+const video = document.querySelector('video'), play = document.getElementById('play'), copy = document.getElementById('copy')
+const label = () => { play.textContent = video.paused ? 'Play' : 'Pause' }
+video.onplay = video.onpause = label
+play.onclick = () => (video.paused ? video.play() : video.pause())
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) video.play().catch(() => {})
+copy.onclick = async () => {
+  try { await navigator.clipboard.writeText(document.getElementById('command').textContent); copy.textContent = 'Copied' } catch { copy.textContent = 'Select it' }
+  setTimeout(() => { copy.textContent = 'Copy' }, 1600)
+}
+</script>
+</body>
+</html>
