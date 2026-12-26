@@ -3,125 +3,167 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Yours Memory: switch AI coding tools without explaining everything again</title>
+<title>Yours Memory: switch AI coding tools without starting over</title>
 <meta name="description" content="Hit your limit in Claude Code? Open Codex, type continue, and it picks up where you stopped. Free and open source.">
 <meta property="og:title" content="Yours Memory">
-<meta property="og:description" content="Switch AI coding tools without explaining everything again.">
-<meta property="og:image" content="https://abdullahridwan.github.io/yours-memory/poster.jpg">
+<meta property="og:description" content="Switch AI coding tools without starting over.">
+<meta property="og:image" content="https://abdullahridwan.github.io/yours-memory/share.png">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#F4A3A0">
+<meta name="theme-color" content="#ffffff">
 <link rel="icon" href="mark.svg" type="image/svg+xml">
-<style>
-@font-face { font-family: Inter; src: url(inter.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
-:root { --ink: #22160F; --quiet: #6B6058; --line: #E2DBCF; --pink: #F4A3A0; --cream: #FBF7EE; }
-* { box-sizing: border-box; margin: 0; }
-body { font: 18px/1.55 Inter, system-ui, sans-serif; color: var(--ink); background: var(--cream); -webkit-font-smoothing: antialiased; }
-a { color: inherit; text-underline-offset: 3px; }
-a:focus-visible, button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
-.wrap { width: min(1120px, 100% - 40px); margin-inline: auto; }
-.hero { background: var(--pink); }
-header { display: flex; align-items: center; justify-content: space-between; padding: 24px 0; }
-.name { display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: 20px; letter-spacing: -.03em; text-decoration: none; }
-.name img { width: 21px; height: 27px; }
-h1 { font-size: clamp(40px, 6.6vw, 80px); line-height: 1.02; letter-spacing: -.05em; font-weight: 600; max-width: 13em; margin-top: clamp(28px, 5vw, 60px); text-wrap: balance; }
-.lead { font-size: clamp(18px, 2vw, 21px); max-width: 35em; margin: 22px 0 28px; }
-.install { display: flex; align-items: center; background: #fff; border-radius: 12px; width: fit-content; max-width: 100%; }
-code { font: 16px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
-.install code { padding: 14px 18px; overflow-x: auto; white-space: nowrap; }
-button { font: 500 16px Inter, system-ui, sans-serif; color: var(--ink); background: none; border: 0; cursor: pointer; padding: 14px 18px; min-height: 48px; }
-.install button { border-left: 1px solid var(--line); min-width: 92px; }
-.film { position: relative; margin-top: 12px; }
-/* The top strip of the film repeats the name, so the page leaves it out. */
-video { display: block; width: 100%; aspect-ratio: 1920 / 930; object-fit: cover; object-position: bottom; background: var(--pink); }
-.film button { position: absolute; right: 0; top: 0; text-decoration: underline; text-underline-offset: 3px; }
-section { padding: clamp(56px, 8vw, 96px) 0 0; }
-h2 { font-size: clamp(30px, 4vw, 46px); line-height: 1.08; letter-spacing: -.04em; font-weight: 600; text-wrap: balance; }
-section > p { max-width: 38em; margin-top: 14px; }
-.tools { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 14px 34px; margin-top: 26px; font-weight: 500; }
-.tools li, th { display: flex; align-items: center; gap: 12px; }
-.tools img, th img { width: 26px; height: 26px; flex: none; }
-table { border-collapse: collapse; width: 100%; margin-top: 26px; text-align: left; }
-tr { border-top: 1px solid var(--line); }
-td, th { padding: 16px 20px 16px 0; font-weight: 500; vertical-align: top; }
-td { color: var(--quiet); font-weight: 400; }
-ol { padding: 0; list-style: none; counter-reset: n; margin-top: 26px; }
-ol li { counter-increment: n; border-top: 1px solid var(--line); padding: 18px 0; display: grid; grid-template-columns: 34px 1fr; }
-ol li::before { content: counter(n); color: var(--quiet); }
-ol code { background: #fff; border: 1px solid var(--line); border-radius: 7px; padding: 2px 8px; overflow-wrap: anywhere; }
-footer { margin-top: clamp(64px, 9vw, 110px); padding: 26px 0 40px; border-top: 1px solid var(--line); color: var(--quiet); display: flex; flex-wrap: wrap; gap: 8px 26px; }
-@media (max-width: 640px) {
-  .film { width: 100%; }
-  tr { display: block; padding: 14px 0; } td, th { padding: 2px 0; } td { display: block; }
-  thead { display: none; }
-}
-</style>
+<link rel="preload" href="inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="hero"><div class="wrap">
-  <header>
-    <a class="name" href="./"><img src="mark.svg" alt="">Yours Memory</a>
-    <a href="https://github.com/abdullahridwan/yours-memory">GitHub</a>
-  </header>
-  <main>
-    <h1>Switch AI tools without explaining everything again.</h1>
-    <p class="lead">You're halfway through something in Claude Code and it stops you. Open Codex, type “continue”, and it picks up where you left off.</p>
-    <div class="install"><code id="command">npm install -g yours-memory</code><button id="copy" type="button">Copy</button></div>
-    <div class="film">
-      <video src="open-book.mp4" poster="poster.jpg" muted loop playsinline preload="metadata" aria-label="An open book. On the left page, Claude Code is adding a save button and hits its limit in the middle of a word. On the right page, someone types continue in Codex, which finishes the work."></video>
-      <button id="play" type="button">Play</button>
-    </div>
-  </main>
-</div></div>
-<div class="wrap">
-  <section>
-    <h2>It works with the tools you already use.</h2>
-    <ul class="tools">
-      <li><img src="icons/claude-color.svg" alt="">Claude Code</li>
-      <li><img src="icons/codex-color.svg" alt="">Codex</li>
-      <li><img src="icons/antigravity-color.svg" alt="">Antigravity</li>
-      <li><img src="icons/hermesagent.svg" alt="">Hermes</li>
-      <li><img src="icons/mistral-color.svg" alt="">Mistral Vibe</li>
-    </ul>
-    <p>It's early. Switching between Claude Code and Codex on a Mac is tested in both directions. The other three are supported but newer, and so are Windows and Linux.</p>
-  </section>
-  <section>
-    <h2>Change your mind once.</h2>
-    <p>Say “always use grams, not cups” in one tool and the others know it too. When you change your mind, the newest decision wins.</p>
-  </section>
-  <section>
-    <h2>You pick the AI that remembers.</h2>
-    <p>An AI reads short excerpts of what you typed, to work out what you decided. Setup finds the ones you already have, and you choose the model and how hard it thinks.</p>
-    <table>
-      <thead><tr><td>Provider</td><td>What you need</td><td>Where excerpts go</td></tr></thead>
-      <tbody>
-        <tr><th scope="row"><img src="icons/claude-color.svg" alt="">Claude</th><td>Claude Code, signed in</td><td>To Anthropic, through your own account</td></tr>
-        <tr><th scope="row"><img src="icons/codex-color.svg" alt="">Codex</th><td>Codex, signed in</td><td>To OpenAI, through your own account</td></tr>
-        <tr><th scope="row"><img src="icons/openrouter.svg" alt="">OpenRouter</th><td>Your own key</td><td>To the model you pick</td></tr>
-        <tr><th scope="row"><img src="icons/ollama.svg" alt="">This computer</th><td>Ollama, a free app</td><td>Nowhere</td></tr>
-      </tbody>
-    </table>
-    <p>What it remembers is kept on your computer. There is no account to make.</p>
-  </section>
-  <section>
-    <h2>Three steps.</h2>
-    <ol>
-      <li><span>Install it with <code>npm install -g yours-memory</code>. You need Node.js 22.13 or newer.</span></li>
-      <li><span>Run <code>yours-memory init</code>. It shows what it will change and asks first.</span></li>
-      <li><span>Switch tools in the same project folder and type <code>continue</code>.</span></li>
-    </ol>
-  </section>
-  <footer><span>Free and open source, MIT license</span><a href="https://github.com/abdullahridwan/yours-memory">Code and docs on GitHub</a></footer>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav"><div class="wrap">
+  <a class="brand" href="./"><img src="mark.svg" alt="" width="18" height="23">Yours Memory</a>
+  <nav aria-label="Main"><a class="wide" href="#how">How it works</a><a class="wide" href="#privacy">Privacy</a><a class="wide" href="#questions">Questions</a>
+  <a class="btn small" href="https://github.com/abdullahridwan/yours-memory"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg>GitHub</a></nav>
+</div></header>
+
+<main id="main">
+<section class="hero wrap">
+<div class="pitch">
+  <h1>Hit your limit.<br>Keep going.</h1>
+  <p class="lead">Yours Memory connects your AI coding tools. What you say or start in one, the others know, so you can switch without starting over.</p>
+  <div class="actions">
+    <button class="btn dark copy" type="button" data-copy="npm install -g yours-memory"><code>npm install -g yours-memory</code><span class="copied" aria-live="polite">Copy</span></button>
+    <a class="btn" href="#how">See how it works</a>
+  </div>
+  <p class="fine">Free and open source. No account to make.</p>
 </div>
-<script>
-const video = document.querySelector('video'), play = document.getElementById('play'), copy = document.getElementById('copy')
-const label = () => { play.textContent = video.paused ? 'Play' : 'Pause' }
-video.onplay = video.onpause = label
-play.onclick = () => (video.paused ? video.play() : video.pause())
-if (!matchMedia('(prefers-reduced-motion: reduce)').matches) video.play().catch(() => {})
-copy.onclick = async () => {
-  try { await navigator.clipboard.writeText(document.getElementById('command').textContent); copy.textContent = 'Copied' } catch { copy.textContent = 'Select it' }
-  setTimeout(() => { copy.textContent = 'Copy' }, 1600)
-}
-</script>
+<div class="hub-wrap">
+  <div class="hub-stage" id="hub" role="img" aria-label="Yours Memory in the middle, connected to Claude Code, Codex, Antigravity, Hermes and Mistral Vibe. What you say in one goes to Yours Memory, and from there to all the others.">
+    <svg class="wires" aria-hidden="true"><g class="at-wide"><line x1="50%" y1="57%" x2="18%" y2="34%"/><line x1="50%" y1="57%" x2="82%" y2="34%"/><line x1="50%" y1="57%" x2="50%" y2="14%"/><line x1="50%" y1="57%" x2="23%" y2="79%"/><line x1="50%" y1="57%" x2="77%" y2="79%"/></g><g class="at-thin"><line x1="50%" y1="62%" x2="20%" y2="25%"/><line x1="50%" y1="62%" x2="80%" y2="25%"/><line x1="50%" y1="62%" x2="50%" y2="11%"/><line x1="50%" y1="62%" x2="22%" y2="82%"/><line x1="50%" y1="62%" x2="78%" y2="82%"/></g></svg>
+    <div class="core"><img src="mark.svg" alt=""><b>Yours Memory</b></div>
+    <div class="node claude" data-tool="claude"><span class="orb"><img src="icons/claude-color.svg" alt=""></span><b>Claude Code</b><span class="got"></span></div>
+    <div class="node codex" data-tool="codex"><span class="orb"><img class="full" src="icons/codex-color.svg" alt=""></span><b>Codex</b><span class="got on">Knows it</span></div>
+    <div class="node antigravity" data-tool="antigravity"><span class="orb"><img src="icons/antigravity-color.svg" alt=""></span><b>Antigravity</b><span class="got on">Knows it</span></div>
+    <div class="node hermes" data-tool="hermes"><span class="orb"><img src="icons/hermesagent.svg" alt=""></span><b>Hermes</b><span class="got on">Knows it</span></div>
+    <div class="node vibe" data-tool="vibe"><span class="orb"><img src="icons/mistral-color.svg" alt=""></span><b>Mistral Vibe</b><span class="got on">Knows it</span></div>
+    <p class="said on">Always use grams, not cups</p>
+  </div>
+  <button class="pause" id="pause" type="button" hidden>Pause</button>
+</div>
+</section>
+
+<section class="wrap works" aria-label="Works with">
+  <p>Works with</p>
+  <div class="strip"><div class="belt">
+      <ul><li><img src="icons/claude-color.svg" alt="">Claude Code</li><li><img src="icons/codex-color.svg" alt="">Codex</li><li><img src="icons/antigravity-color.svg" alt="">Antigravity</li><li><img src="icons/hermesagent.svg" alt="">Hermes</li><li><img src="icons/mistral-color.svg" alt="">Mistral Vibe</li></ul>
+      <ul aria-hidden="true"><li><img src="icons/claude-color.svg" alt="">Claude Code</li><li><img src="icons/codex-color.svg" alt="">Codex</li><li><img src="icons/antigravity-color.svg" alt="">Antigravity</li><li><img src="icons/hermesagent.svg" alt="">Hermes</li><li><img src="icons/mistral-color.svg" alt="">Mistral Vibe</li></ul>
+      <ul aria-hidden="true"><li><img src="icons/claude-color.svg" alt="">Claude Code</li><li><img src="icons/codex-color.svg" alt="">Codex</li><li><img src="icons/antigravity-color.svg" alt="">Antigravity</li><li><img src="icons/hermesagent.svg" alt="">Hermes</li><li><img src="icons/mistral-color.svg" alt="">Mistral Vibe</li></ul>
+      <ul aria-hidden="true"><li><img src="icons/claude-color.svg" alt="">Claude Code</li><li><img src="icons/codex-color.svg" alt="">Codex</li><li><img src="icons/antigravity-color.svg" alt="">Antigravity</li><li><img src="icons/hermesagent.svg" alt="">Hermes</li><li><img src="icons/mistral-color.svg" alt="">Mistral Vibe</li></ul>
+  </div></div>
+  <a href="https://github.com/abdullahridwan/yours-memory/issues/new?title=Please%20support%20">Ask for another tool</a>
+</section>
+
+<!-- Put the YouTube video id in data-youtube and this section appears. -->
+<section class="wrap film" id="film" data-youtube="" hidden>
+  <h2>Watch it switch.</h2>
+  <button class="screen" type="button"><img alt=""><span class="play"><svg viewBox="0 0 12 14" width="20" height="24" aria-hidden="true"><path fill="currentColor" d="M0 0l12 7-12 7z"/></svg>Watch the demo</span></button>
+</section>
+
+
+<section class="wrap" id="how">
+  <div class="head">
+    <h2>Stopped halfway? Type “continue”.</h2>
+    <p>The next tool gets what you asked for, where the last one stopped and which files it changed, even if a limit cut it off mid-word.</p>
+  </div>
+  <div class="stage">
+    <div class="win from">
+      <div class="bar"><span class="tile"><img src="icons/claude-color.svg" alt=""></span>Claude Code<span class="state limit">Hit its limit</span></div>
+      <div class="chat">
+        <p class="me">Add a save button to each recipe</p>
+        <p class="did">Edited RecipeCard.tsx</p>
+        <p class="ai">The button is in. Next, I’ll make it remember what you sa</p>
+      </div>
+    </div>
+    <div class="win to">
+      <div class="bar"><span class="tile"><img class="full" src="icons/codex-color.svg" alt=""></span>Codex<span class="state live">Working now</span></div>
+      <div class="chat">
+        <p class="me">continue</p>
+        <p class="pick"><img src="mark.svg" alt="" width="14" height="18">Picked up from Claude Code</p>
+        <p class="ai">The save button is in RecipeCard.tsx. I’ll make it remember what you saved.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="wrap split">
+  <div>
+    <h2>Change your mind in one tool. They all know.</h2>
+    <p>Decisions follow you too. Say it once, in plain words, and every connected tool starts with it. When you change your mind, the newest one wins.</p>
+  </div>
+  <div class="panel sun">
+    <div class="note old"><span class="tile"><img src="icons/claude-color.svg" alt=""></span><div><s>Use cups in every recipe</s><small>Claude Code, Monday</small></div></div>
+    <div class="note"><span class="tile"><img class="full" src="icons/codex-color.svg" alt=""></span><div><b>Always use grams, not cups</b><small>Codex, today</small></div></div>
+  </div>
+</section>
+
+<section class="wrap">
+  <div class="head">
+    <h2>See who did what.</h2>
+    <p>One log for all your tools: what each one worked on, where it stopped, and who picked it up. Run <code>yours-memory ui</code> for the page, or <code>yours-memory log</code> in your terminal.</p>
+  </div>
+  <div class="panel sky logwrap"><div class="log">
+    <aside><span class="brand"><img src="mark.svg" alt="" width="16" height="21">Yours Memory</span><small>Projects</small>
+      <span class="proj on">Recipe app<i class="dot"></i></span><span class="proj">Portfolio</span><span class="proj">Budget sheet</span></aside>
+    <div class="lines"><h3>Recipe app</h3><small>Today</small>
+      <div class="line work"><span class="tile"><img class="full" src="icons/codex-color.svg" alt=""></span><span class="who">Codex</span><span class="what">Add a save button to each recipe</span><span class="state live">Working now</span><time>2:41 PM</time></div>
+      <div class="line picked"><span class="tile"><img src="icons/claude-color.svg" alt=""></span><span aria-hidden="true">→</span><span class="tile"><img class="full" src="icons/codex-color.svg" alt=""></span><b class="what">Codex picked up from Claude Code</b><time>2:38 PM</time></div>
+      <div class="line"><span class="tile"><img src="icons/claude-color.svg" alt=""></span><span class="who">Claude Code</span><span class="what">Add a save button to each recipe</span><span class="state limit">Hit its limit</span><time>2:36 PM</time></div>
+      <div class="line"><span class="tile"><img src="icons/antigravity-color.svg" alt=""></span><span class="who">Antigravity</span><span class="what">Make the photos load faster</span><span class="state">Replied</span><time>11:20 AM</time></div>
+    </div>
+  </div></div>
+</section>
+
+<section class="wrap split flip" id="privacy">
+  <div class="picker">
+    <div role="radiogroup" aria-label="Which AI remembers">
+      <label><input type="radio" name="ai" value="claude" checked><span class="tile"><img src="icons/claude-color.svg" alt=""></span>Claude</label>
+      <label><input type="radio" name="ai" value="codex"><span class="tile"><img class="full" src="icons/codex-color.svg" alt=""></span>Codex</label>
+      <label><input type="radio" name="ai" value="openrouter"><span class="tile"><img src="icons/openrouter.svg" alt=""></span>OpenRouter</label>
+      <label><input type="radio" name="ai" value="local"><span class="tile"><img src="icons/ollama.svg" alt=""></span>This computer</label>
+    </div>
+    <dl aria-live="polite"><div><dt>You need</dt><dd id="need">Claude Code, signed in</dd></div><div><dt>Model</dt><dd id="model">Haiku, Sonnet, Opus or Fable</dd></div><div><dt>Excerpts go to</dt><dd id="goes">Anthropic, through your own account</dd></div></dl>
+  </div>
+  <div>
+    <h2>Your computer. Your choice of AI.</h2>
+    <p>What it remembers is kept on your computer. To work out what you decided, an AI reads short excerpts of what you typed. You pick which one, its model and how hard it thinks.</p>
+    <p>Choose a model on your computer and nothing is sent for this at all.</p>
+  </div>
+</section>
+
+<section class="wrap setup">
+  <h2>Set up once, in your terminal.</h2>
+  <ol>
+    <li><h3>Install</h3><p>You need Node.js 22.13 or newer.</p><code>npm install -g yours-memory</code></li>
+    <li><h3>Connect</h3><p>It finds your AI tools, shows what it will change, and asks first.</p><code>yours-memory init</code></li>
+    <li><h3>Switch</h3><p>Open another tool in the same project folder.</p><code>continue</code></li>
+  </ol>
+</section>
+
+<section class="wrap split top" id="questions">
+  <h2>Questions</h2>
+  <div class="faq">
+    <details open><summary>Is it really free?</summary><p>Yes. It’s open source under the MIT license, and there’s no paid version. If you choose Claude or Codex to remember your decisions, that counts toward the plan you already have. OpenRouter may charge you for the model you pick.</p></details>
+    <details><summary>Which tools are tested?</summary><p>Switching between Claude Code and Codex on a Mac is tested for real, in both directions. Antigravity, Hermes and Mistral Vibe are supported but newer, and so are Windows and Linux.</p></details>
+    <details><summary>What if a tool stops in the middle of something?</summary><p>That’s what it’s for. The next tool gets what you asked for, where the last one stopped and which files it changed. You can pick work up for three days.</p></details>
+    <details><summary>What about passwords and keys?</summary><p>The ones it recognises are removed before anything is saved or sent. It can miss one, so treat its folder, <code>.yours</code>, as private.</p></details>
+    <details><summary>Can I remove it?</summary><p>Yes. <code>yours-memory uninstall --purge</code> disconnects your tools and deletes everything it saved.</p></details>
+  </div>
+</section>
+
+<section class="wrap"><div class="close">
+  <div><h2>Say it once.</h2><p>Your AI tools remember it.</p>
+    <button class="btn dark copy" type="button" data-copy="npm install -g yours-memory"><code>npm install -g yours-memory</code><span class="copied" aria-live="polite">Copy</span></button></div>
+  <img src="shelf.svg" alt="A shelf of books, one for each AI tool, all with the same bookmark" loading="lazy">
+</div></section>
+</main>
+
+<footer class="wrap"><span class="brand"><img src="mark.svg" alt="" width="16" height="21">Yours Memory</span><a href="https://github.com/abdullahridwan/yours-memory">GitHub</a><a href="https://github.com/abdullahridwan/yours-memory#your-data">Your data</a><a href="https://github.com/abdullahridwan/yours-memory/issues">Report a problem</a><span class="end">MIT license</span></footer>
+<script src="page.js"></script>
 </body>
 </html>
