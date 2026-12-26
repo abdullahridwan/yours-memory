@@ -20,7 +20,7 @@ const plain = (p: string) => (win ? p.replace(/\\+/g, '/').toLowerCase() : p.rep
 export const isThrowaway = (root: string) => { const p = root.replaceAll('\\', '/'); return AGENTS.some((a) => AGENT_INFO[a].throwaway?.test(p)) }
 const NAME_CHAR = /[\w-]/
 
-const MOVE = /\bmv (?:-\w+ )*(["']?)([/~][^"';&|\n]*?)\1 (["']?)([/~][^"';&|\n]*?)\3\s*(?=$|[;&|\n])/g
+const MOVE = /\bmv (?:-\w+ )*(["']?)((?:[A-Za-z]:[\\/]|[/~])[^"';&|\n]*?)\1 (["']?)((?:[A-Za-z]:[\\/]|[/~])[^"';&|\n]*?)\3\s*(?=$|[;&|\n])/g
 
 /** Folders an agent renamed, old path to new, from its own commands. Only where the old folder is gone and the new one is a project. */
 function renames(db: DB, known: Known[], full: (p: string) => string): [string, number][] {
