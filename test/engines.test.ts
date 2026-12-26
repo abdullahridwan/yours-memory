@@ -228,11 +228,8 @@ async function press<T>(run: () => Promise<T>, steps: [RegExp, ...string[]][]): 
   }
 }
 // The last thing each list draws is its last option, so wait for that.
-const FIRST = /Choose my own.*\n$/s
-
-test('the picker: ours is not open yet, then OpenRouter with a key, model and effort', { timeout: 10_000 }, async () => {
+test('the picker: OpenRouter with a key, model and effort', { timeout: 10_000 }, async () => {
   const { result, screen } = await press(() => choose(false), [
-    [FIRST, 'up', 'return'], [/not open yet.*Choose my own.*\n$/s, 'return'],
     [/This computer.*\n$/s, 'return'],
     [/OpenRouter key: $/, ...'bad', 'return'], [/did not accept.*OpenRouter key: $/s, ...'good-key', 'return'],
     [/Search all 2.*\n$/s, 'return'], [/high.*\n$/s, 'down', 'return'],
@@ -243,11 +240,11 @@ test('the picker: ours is not open yet, then OpenRouter with a key, model and ef
 })
 
 test('the picker: this computer, and leaving', { timeout: 10_000 }, async () => {
-  const local = await press(() => choose(true), [[FIRST, 'return'], [/Claude account.*\n$/s, 'up', 'return'], [/to download.*\n$/s, 'return'], [/Yes.*\n$/s, 'return']])
+  const local = await press(() => choose(true), [[/Claude account.*\n$/s, 'up', 'return'], [/to download.*\n$/s, 'return'], [/Yes.*\n$/s, 'return']])
   assert.deepEqual(local.result, { choice: { who: 'local', model: LOCAL_MODEL, effort: 'none' }, pull: true })
-  const claude = await press(() => choose(true), [[FIRST, 'return'], [/Claude account.*\n$/s, 'return']])
+  const claude = await press(() => choose(true), [[/Claude account.*\n$/s, 'return']])
   assert.deepEqual(claude.result, { choice: { who: 'claude' } })
-  assert.equal((await press(() => choose(true), [[FIRST, 'escape']])).result, null)
+  assert.equal((await press(() => choose(true), [[/Claude account.*\n$/s, 'escape']])).result, null)
 })
 
 test('accuracy: a missing answer is a wrong one, and every kind counts the same', () => {

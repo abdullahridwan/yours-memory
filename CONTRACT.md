@@ -53,7 +53,7 @@ File cursors are the byte offset as a string. Tool turns keep at most 600 charac
 - `checks.json` in the data folder holds `{ who: 'claude' }` or `{ who: 'openrouter' | 'local', model, effort }`. The key is in `openrouter-key`, mode 0600, never in a message, log or the page.
 - OpenRouter: `/chat/completions` with a strict JSON schema and always `provider: { zdr: true, data_collection: 'deny' }`. Local: Ollama `/api/chat` with `num_ctx` set, because its default silently cuts long input. Models that run in Ollama's cloud are refused.
 - Errors that start with `checker output` blame the judged text. Anything else blames the setup and leaves the work waiting.
-- `choose()` only asks. `init` saves after the person agrees. "Yours Memory" is shown as coming soon and cannot be chosen.
+- `choose()` only asks. `init` saves after the person agrees. Everything is free: there is no hosted or paid option.
 
 ### src/compile.ts
 - `splitStatements(text: string): string[]`, `CUE: RegExp` (statements worth checking: use, switch, instead, no longer, always, never, must, do not, prefer, decided, let's, go with, drop, remove, rename and so on), `isApproval(text): boolean`

@@ -3,7 +3,6 @@ import { askSecret, askText, pick } from './ask.ts'
 import type { Option } from './ask.ts'
 import { EFFORTS, LOCAL_MODEL, LOCAL_MODEL_SIZE, SUGGESTED, effortsOf, keyWorks, localModels, localThinks, openRouterModels, readChoice, readKey } from './engines.ts'
 import type { Choice, LocalModel, Model } from './engines.ts'
-import { NAME } from './config.ts'
 import { alert, cross, quiet, say, tick, wrap } from './print.ts'
 
 /** key: a new one to save. pull: the model still has to be downloaded. */
@@ -118,23 +117,13 @@ async function chooseLocal(current: Choice | null): Promise<Chosen | null> {
 export async function choose(claude: boolean): Promise<Chosen | null> {
   const current = readChoice()
   for (;;) {
-    const who = await pick('Who should work out what you decided?', [
-      { label: NAME, note: 'Coming soon. We pick the model and keep it tuned', value: 'us' },
-      { label: 'Choose my own', note: 'Pick the provider, model and effort. Free', value: 'own' },
-    ] as const satisfies Option<string>[], 1)
-    if (!who) return null
-    if (who === 'us') {
-      say(`  ${alert()} This one is not open yet. For now, choose your own.`)
-      say()
-      continue
-    }
     const providers: Option<Choice['who']>[] = [
       { label: 'OpenRouter', note: 'Hundreds of models, with your own key', value: 'openrouter' },
       { label: 'This computer', note: 'A Qwen model through Ollama. Nothing is sent', value: 'local' },
       ...(claude ? [{ label: 'Claude', note: 'With the Claude account you already use', value: 'claude' as const }] : []),
     ]
-    const provider = await pick('Which provider?', providers, Math.max(0, providers.findIndex(p => p.value === (current?.who ?? (claude ? 'claude' : 'openrouter')))))
-    if (!provider) continue
+    const provider = await pick('Who should work out what you decided?', providers, Math.max(0, providers.findIndex(p => p.value === (current?.who ?? (claude ? 'claude' : 'openrouter')))))
+    if (!provider) return null
     if (provider === 'claude') return { choice: { who: 'claude' } }
     const chosen = provider === 'local' ? await chooseLocal(current) : await chooseOpenRouter(current)
     if (chosen) return chosen
