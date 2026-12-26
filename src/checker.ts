@@ -2,6 +2,8 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { delimiter, dirname, extname, join, resolve } from 'node:path'
 import { INTERNAL_ENV, checksOffPath, dataDir, userHome } from './config.ts'
+import { askEngine, readChoice, readKey } from './engines.ts'
+import type { Engine, Usage } from './engines.ts'
 import type { CheckInput, CheckOutput, Checker, CheckerMode } from './types.ts'
 
 const SYSTEM = `You label things a person typed to their AI coding tools, so their current rules and decisions can be remembered.
@@ -111,8 +113,22 @@ function findClaude(): Command | null {
 
 export function detectMode(ignoreSaved = false): CheckerMode {
   if (process.env.YOURS_CHECKER === 'off' || (!ignoreSaved && existsSync(checksOffPath()))) return 'off'
+  const choice = readChoice()
+  return choice && choice.who !== 'claude' ? choice.who : claudeMode()
+}
+
+/** How Claude can be reached from here, whatever was chosen. */
+export function claudeMode(): 'api-key' | 'claude-cli' | 'off' {
   if (process.env.ANTHROPIC_API_KEY) return 'api-key'
   return findClaude() ? 'claude-cli' : 'off'
+}
+
+/** The AI doing the checks, as people know it. */
+export function checkerName(mode: CheckerMode, choice = readChoice()): string {
+  if (mode === 'off') return 'nobody'
+  if (mode !== 'openrouter' && mode !== 'local') return 'Claude'
+  const model = choice && choice.who !== 'claude' ? choice.model : 'a model'
+  return mode === 'local' ? `${model} on this computer` : `${model} through OpenRouter`
 }
 
 function killTree(pid: number): void {
@@ -197,7 +213,8 @@ const SCHEMA_NOTE = '\n\nFor this reply, write null as {"kind":"none","text":""}
 /** Turns the schema's stand-ins back into null, true and false. */
 function fromSchema(text: string): string {
   let answer: unknown
-  try { answer = JSON.parse(text) } catch { return text }
+  // Not every model keeps to the schema: some still add a code fence.
+  try { answer = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) } catch { return text }
   if (!record(answer) || !record(answer.items) || !record(answer.supersedes)) return text
   const { items, supersedes } = answer
   for (const [id, v] of Object.entries(items)) if (record(v) && String(v.kind).toLowerCase() === 'none') items[id] = null
@@ -239,7 +256,14 @@ async function runApi(input: CheckInput, timeoutMs: number): Promise<string> {
   return fromSchema(block.text)
 }
 
-export function createChecker(mode: CheckerMode = detectMode(), { timeoutMs = 60_000 } = {}): Checker {
+interface Options { timeoutMs?: number; engine?: Engine; key?: string | null; onUsage?: (u: Usage) => void }
+
+export function createChecker(mode: CheckerMode = detectMode(), options: Options = {}): Checker {
+  const saved = options.engine ? null : readChoice()
+  const engine = options.engine ?? (saved && saved.who !== 'claude' ? saved : null)
+  const key = options.key ?? (mode === 'openrouter' ? readKey() : null)
+  // A model on this computer can need minutes, and thinking takes longer everywhere.
+  const timeoutMs = options.timeoutMs ?? (mode === 'local' ? 5 * 60_000 : mode === 'openrouter' && engine?.effort !== 'none' ? 3 * 60_000 : 60_000)
   return {
     mode,
     async check(input) {
@@ -247,6 +271,10 @@ export function createChecker(mode: CheckerMode = detectMode(), { timeoutMs = 60
       if (!input.statements.length && !input.pairs.length) return { items: {}, supersedes: {} }
       if (mode === 'api-key') return parseOutput(await runApi(input, timeoutMs), input)
       const { system, user } = buildPrompt(input)
+      if (mode === 'openrouter' || mode === 'local') {
+        if (engine?.who !== mode) throw new Error('no model was chosen')
+        return parseOutput(fromSchema(await askEngine(engine, key, { system: system + SCHEMA_NOTE, user, schema: schema(input) }, timeoutMs, options.onUsage)), input)
+      }
       return parseOutput(await runCli(system, user, timeoutMs), input)
     },
   }

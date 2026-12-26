@@ -22,7 +22,19 @@ npm run build
 node dist/cli.js init
 ```
 
-`init` finds the AI tools you have, shows what it is about to do and asks before it changes anything.
+`init` finds the AI tools you have, asks who should do the checks, shows what it is about to do and asks before it changes anything.
+
+## Who does the checks
+
+An AI reads short excerpts of what you typed, to work out what you decided and what that replaces. You choose which one:
+
+| Provider | What you need | Where excerpts go |
+|---|---|---|
+| OpenRouter | [A key](https://openrouter.ai/keys). You pick the model and how hard it thinks | To the model you pick, through OpenRouter |
+| This computer | [Ollama](https://ollama.com/download), and a 3.3 GB download for the suggested Qwen model | Nowhere |
+| Claude | Claude Code, signed in | To Anthropic, through your own account |
+
+To change it later, run `init` again. Without questions: `init --yes --checker openrouter --model qwen/qwen4-35b-a3b --effort none`, with your key in `OPENROUTER_API_KEY`.
 
 Two tools also ask for your OK, once:
 
@@ -75,7 +87,13 @@ Uninstall before you delete the folder, or your tools will report a missing hook
 
 **On your computer:** your recent chats with these tools, and what was saved from them, are kept in the `.yours` folder in your home folder. The first run reads the last 14 days.
 
-**Sent to Anthropic:** short excerpts of your chats, through your own Claude account. If you have set `ANTHROPIC_API_KEY`, that key is used and billed instead, and `ANTHROPIC_BASE_URL` changes the address. To send nothing, run `node dist/cli.js init --local-only`. It then catches fewer of your decisions. `init --checks` turns it back on.
+**Sent for the checks:** short excerpts of your chats, to the AI you chose above.
+
+- **OpenRouter:** every request asks for companies that do not keep or train on your text. OpenRouter may still use ones that keep it only to prevent abuse. To rule those out too, choose "ZDR only" in your OpenRouter privacy settings. Your key is saved in the `.yours` folder.
+- **This computer:** nothing is sent.
+- **Claude:** if you have set `ANTHROPIC_API_KEY`, that key is used and billed instead of your account, and `ANTHROPIC_BASE_URL` changes the address.
+
+To have no AI checks at all, run `node dist/cli.js init --local-only`. It then catches fewer of your decisions. `init --checks` turns them back on.
 
 **Sent to your AI tools:** what Yours Memory hands to a tool is also seen by that tool's own AI service, like anything you type there.
 
@@ -92,7 +110,7 @@ Setting this up for someone, or working in this repository? This is what you nee
 1. Check that `node --version` is 22.13 or newer.
 2. Run `npm ci && npm run build` in this folder.
 3. Tell the person what "Your data" above says, and get their yes.
-4. Run `node dist/cli.js init --yes`, or `init --yes --local-only` if nothing may be sent to Anthropic. Without `--yes` it waits for an answer in the terminal.
+4. Ask who should do the checks, then run `node dist/cli.js init --yes --checker claude`, `--checker local` or `--checker openrouter`. If nothing may be sent, use `local`, or `--local-only` for no checks. Never ask for a key in the chat: the person sets `OPENROUTER_API_KEY` or runs `init` themselves. Without `--yes` it waits for an answer in the terminal.
 5. Run `node dist/cli.js status`. Each tool should say `connected`. Pass on any step it lists for the person: do not approve hooks for them.
 
 **When you receive a handover**
@@ -111,6 +129,8 @@ Yours Memory is also an MCP server. Command: `node`. Arguments: `<full path to t
 | `src/` | The command line, the background helper and the memory itself |
 | `ui/` | The log page |
 | `test/` | Tests |
+
+`npm run accuracy` compares models on your own messages, which never leave the `.yours` folder except to the model being tested. Start with `npm run accuracy collect`.
 
 Run `npm run typecheck` and `npm test` before you finish, then `npm run build`. Read [CONTRACT.md](CONTRACT.md) first: it has the rules for this code.
 

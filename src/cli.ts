@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 import { existsSync, readdirSync, realpathSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
-import { createInterface } from 'node:readline'
 import { parseArgs } from 'node:util'
 import { checksOffPath, COMMAND, dataDir, dbPath, logPath, modelDir, NAME, VERSION } from './config.ts'
 import { alert, banner, bold, cross, progress, quiet, row, say, short, tick, wrap } from './print.ts'
 import { AGENTS, AGENT_LABEL } from './types.ts'
-import type { Agent, HookState, LogLine, Status } from './types.ts'
+import type { Chosen } from './choose.ts'
+import type { Agent, CheckerMode, HookState, LogLine, Status } from './types.ts'
 
 /** How to type a command again, whether installed or run from source. */
 function command(args: string): string {
@@ -57,17 +57,6 @@ async function startDaemon(): Promise<Status | null> {
   return null
 }
 
-function ask(question: string): Promise<boolean> {
-  const rl = createInterface({ input: process.stdin, output: process.stdout })
-  return new Promise(done => {
-    rl.on('close', () => done(false))
-    rl.question(question, answer => {
-      done(/^\s*y(es)?\s*$/i.test(answer))
-      rl.close()
-    })
-  })
-}
-
 async function fetchModel(): Promise<void> {
   const { modelReady, downloadModel } = await import('./embed.ts')
   if (modelReady()) return
@@ -83,15 +72,21 @@ async function fetchModel(): Promise<void> {
 }
 
 /** Where excerpts go, in one line. It has to be true for this computer, so it is worked out and not fixed text. */
-export function sends(mode: 'off' | 'api-key' | 'claude-cli', turnedOff: boolean, baseUrl = process.env.ANTHROPIC_BASE_URL): string {
+export function sends(mode: CheckerMode, turnedOff: boolean, baseUrl = process.env.ANTHROPIC_BASE_URL, model = 'the model you chose'): string {
   const what = 'short chat excerpts, with the passwords and keys it recognises removed,'
-  if (mode === 'claude-cli') return `${what} to Anthropic through your own Claude account`
-  if (mode === 'api-key') return `${what} to ${baseUrl && !/^https:\/\/api\.anthropic\.com\/?$/.test(baseUrl) ? `${baseUrl} (set in ANTHROPIC_BASE_URL)` : 'Anthropic'}, billed to your ANTHROPIC_API_KEY`
-  if (turnedOff) return 'nothing to Anthropic'
-  return `nothing yet. If you add Claude Code later: ${what} to Anthropic through your own Claude account`
+  const why = 'to work out what you decided'
+  if (mode === 'local') return 'nothing. The checks run on this computer'
+  if (mode === 'openrouter') return `${what} to ${model} through OpenRouter, ${why}. It asks for companies that do not keep them`
+  if (mode === 'claude-cli') return `${what} to Claude (Anthropic) through your own account, ${why}`
+  if (mode === 'api-key') return `${what} to ${baseUrl && !/^https:\/\/api\.anthropic\.com\/?$/.test(baseUrl) ? `${baseUrl} (set in ANTHROPIC_BASE_URL)` : 'Claude (Anthropic)'}, ${why}. Billed to your ANTHROPIC_API_KEY`
+  if (turnedOff) return 'nothing'
+  return `nothing yet. If you add Claude Code later: ${what} to Claude (Anthropic) through your own account`
 }
 
-async function init(yes: boolean, localOnly: boolean, checks: boolean): Promise<number> {
+interface InitFlags { yes: boolean; localOnly: boolean; checks: boolean; checker?: string; model?: string; effort?: string }
+
+async function init(flags: InitFlags): Promise<number> {
+  const { yes, localOnly, checks } = flags
   const { detectAgents, installHooks } = await import('./install.ts')
   const agents = detectAgents()
   if (!agents.length) {
@@ -99,37 +94,68 @@ async function init(yes: boolean, localOnly: boolean, checks: boolean): Promise<
     say('  Nothing was changed.')
     return 1
   }
-  const { detectMode } = await import('./checker.ts')
-  const turnedOff = localOnly || process.env.YOURS_CHECKER === 'off' || (!checks && existsSync(checksOffPath()))
-  const mode = turnedOff ? 'off' : detectMode(checks)
+  if (!flags.checker && (flags.model || flags.effort)) throw new Error('--model and --effort need --checker openrouter or --checker local')
+  if (flags.checker && localOnly) throw new Error('--local-only turns the checks off, so it cannot go with --checker')
+  const { claudeMode, detectMode } = await import('./checker.ts')
+  const { choose, chooseFromFlags, describe } = await import('./choose.ts')
+  const { LOCAL_MODEL, LOCAL_MODEL_SIZE, pullLocal, readChoice, saveChoice, saveKey } = await import('./engines.ts')
+  const disabled = localOnly || process.env.YOURS_CHECKER === 'off'
+  const claude = claudeMode()
   banner([bold(NAME), 'Stop in one AI tool. Continue in another.', quiet(`Found: ${agents.map(a => AGENT_LABEL[a]).join(', ')}`)])
   say()
-  row('Reads', 'your last 14 days of chats with these tools')
-  row('Keeps', `what it saves in ${short(dataDir())}, on this computer`)
-  row('Sends', sends(mode, turnedOff))
-  row('Adds', 'a hook to the settings of each tool (the old file is backed up)')
-  row('Downloads', 'a small language model from huggingface.co, once')
-  if (!turnedOff) {
-    say()
-    say(`  To send nothing to Anthropic: ${bold(command('init --local-only'))}`)
+  let chosen: Chosen | null = null
+  if (flags.checker) chosen = await chooseFromFlags({ ...flags, checker: flags.checker }, claude !== 'off')
+  else if (!disabled && !yes && process.stdin.isTTY && process.stdout.isTTY) {
+    chosen = await choose(claude !== 'off')
+    if (!chosen) {
+      say('  Nothing was changed.')
+      return 0
+    }
   }
+  const turnedOff = disabled || (!checks && !chosen && existsSync(checksOffPath()))
+  const mode = turnedOff ? 'off' : chosen ? (chosen.choice.who === 'claude' ? claude : chosen.choice.who) : detectMode(checks)
+  const choice = chosen?.choice ?? readChoice()
+  const model = choice && choice.who !== 'claude' ? choice.model : undefined
+  if (chosen) row('Checks by', describe(chosen.choice))
+  row('Reads', 'your last 14 days of chats with these tools')
+  row('Sends', sends(mode, turnedOff, undefined, model))
+  row('Changes', 'the settings of each tool, to connect it (the old file is backed up)')
+  row('Downloads', chosen?.pull ? `${model}${model === LOCAL_MODEL ? ` (${LOCAL_MODEL_SIZE})` : ''} and one small file it needs, once` : 'one small file it needs, once')
+  row('Saves', `what it learns in ${short(dataDir())}, on this computer`)
   say()
   if (!yes) {
     if (!process.stdin.isTTY) {
       say('  There is no one here to answer, so nothing was changed.')
       say(`  If you agree, run: ${command('init --yes')}`)
+      say(`  To pick who does the checks, add: --checker openrouter, local or claude`)
       return 1
     }
-    if (!await ask(`  ${bold('Set it up?')} (y/n) `)) {
+    const { askYes } = await import('./ask.ts')
+    if (!await askYes(`  ${bold('Set it up?')} (y/n) `)) {
       say('  Nothing was changed.')
       return 0
     }
   }
   const { ensureDataDir, stopDaemon } = await import('./lifecycle.ts')
   ensureDataDir()
+  if (chosen?.pull && model) {
+    say()
+    const bar = progress(`Downloading ${model}`)
+    try {
+      await pullLocal(model, bar.at)
+      bar.end()
+      say(`  ${tick()} ${model} downloaded`)
+    } catch (e) {
+      bar.end()
+      say(`  ${cross()} ${wrap(`${model} did not download (${(e as Error).message}). Nothing else was changed. Run init again to retry.`, 4)}`)
+      return 1
+    }
+  }
   // Saved in a file: the background helper is started by your AI tools, which do not see this terminal's settings.
   if (localOnly || process.env.YOURS_CHECKER === 'off') writeFileSync(checksOffPath(), '', { mode: 0o600 })
-  else if (checks) rmSync(checksOffPath(), { force: true })
+  else if (checks || chosen) rmSync(checksOffPath(), { force: true })
+  if (chosen?.key) saveKey(chosen.key)
+  if (chosen) saveChoice(chosen.choice)
   // Always restart it: a running one may come from an older build, or a folder that has moved.
   await stopDaemon()
   say()
@@ -267,7 +293,7 @@ async function status(): Promise<number> {
   say()
   if (live) {
     row('Saved', `${live.counts.items} rules and decisions from ${live.counts.projects} projects`)
-    row('Checks', live.checker === 'off' ? 'off, nothing is sent to Anthropic' : live.checkerError ? `not working, ${live.checkerError}` : 'on, with Claude')
+    row('Checks', live.checker === 'off' ? 'off, nothing is sent' : live.checkerError ? `not working, ${live.checkerError}` : `on, with ${live.checkerName ?? 'Claude'}`)
     if (live.pendingChecks) row('Waiting', `${live.pendingChecks} to be checked`)
     if (live.embeddings === 'missing') row('Matching', 'by simple words (the language model is not downloaded)')
   }
@@ -318,7 +344,7 @@ async function uninstall(purge: boolean): Promise<number> {
   remove(modelDir())
   removeEmpty(join(dir, 'models'))
   for (const name of readdirSync(dir)) {
-    if (/^(yours\.db|daemon\.(json|log|lock|start)|token$|token\.|checks-off$|hooks-installed\.json$|backups$)/.test(name)) remove(join(dir, name))
+    if (/^(yours\.db|daemon\.(json|log|lock|start)|token$|token\.|checks-off$|checks\.json|openrouter-key|accuracy-|hooks-installed\.json$|backups$)/.test(name)) remove(join(dir, name))
   }
   removeEmpty(dir)
   say(`  ${tick()} Saved data deleted, including the settings backups`)
@@ -348,7 +374,7 @@ function help(): void {
   banner([bold(NAME) + quiet(` ${VERSION}`), 'Stop in one AI tool. Continue in another.', quiet('It reads the chat history your tools already keep on this computer.')])
   say()
   const line = (name: string, text: string) => say(`  ${bold(name.padEnd(12))}${text}`)
-  line('init', 'Set it up. Asks before it changes anything')
+  line('init', 'Set it up, or change who does the checks')
   line('log', 'See which tool worked on what, right here')
   line('ui', 'The same log as a page in your browser')
   line('status', 'Check that everything is connected')
@@ -358,9 +384,10 @@ function help(): void {
   say()
   row('Options', 'log --live              Keep the log open and up to date')
   row('', 'log --all               Show more than the last 10')
-  row('', 'init --local-only       Never send anything to Anthropic')
-  row('', 'init --checks           Turn sending back on')
+  row('', 'init --local-only       No AI checks at all. Nothing is sent, but it catches less')
+  row('', 'init --checks           Turn the checks back on')
   row('', 'init --yes              Set up without asking')
+  row('', 'init --checker <who>    openrouter, local or claude, with --model and --effort')
   row('', 'uninstall --purge       Also delete your data')
   say()
   say(`  Start here: ${bold(command('init'))}`)
@@ -378,10 +405,10 @@ export async function main(argv: string[]): Promise<number> {
     const { values, positionals } = parseArgs({
       args: argv,
       allowPositionals: true,
-      options: { yes: { type: 'boolean', short: 'y' }, purge: { type: 'boolean' }, 'local-only': { type: 'boolean' }, checks: { type: 'boolean' }, all: { type: 'boolean' }, live: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
+      options: { yes: { type: 'boolean', short: 'y' }, purge: { type: 'boolean' }, 'local-only': { type: 'boolean' }, checks: { type: 'boolean' }, checker: { type: 'string' }, model: { type: 'string' }, effort: { type: 'string' }, all: { type: 'boolean' }, live: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
     })
     const name = values.help ? 'help' : positionals[0] ?? 'help'
-    if (name === 'init') return await init(!!values.yes, !!values['local-only'], !!values.checks)
+    if (name === 'init') return await init({ yes: !!values.yes, localOnly: !!values['local-only'], checks: !!values.checks, checker: values.checker, model: values.model, effort: values.effort })
     if (name === 'log') return await log(!!values.all, !!values.live)
     if (name === 'ui') return await ui()
     if (name === 'status') return await status()

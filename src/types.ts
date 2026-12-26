@@ -88,12 +88,12 @@ export type LogLine = { id: string; agent: Agent; at: number; projectId: number 
   | { type: 'work'; title: string; state: WorkState }
   | { type: 'pickup'; from: Agent })
 
-export type CheckerMode = 'claude-cli' | 'api-key' | 'off'
+export type CheckerMode = 'claude-cli' | 'api-key' | 'openrouter' | 'local' | 'off'
 export type HookState = 'installed' | 'needs-approval' | 'not-installed' | 'agent-not-found'
 export interface AgentStatus { agent: Agent; label: string; hook: HookState; lastSeenAt: number | null; note: string | null }
 export interface Status {
   app: 'yours'; version: string; home: string; pid: number; port: number; startedAt: number
-  checker: CheckerMode; checkerError: string | null; embeddings: 'ready' | 'loading' | 'missing'
+  checker: CheckerMode; checkerName?: string; checkerError: string | null; embeddings: 'ready' | 'loading' | 'missing'
   agents: AgentStatus[]; pendingChecks: number
   counts: { turns: number; items: number; projects: number }
 }

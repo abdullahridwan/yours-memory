@@ -45,9 +45,15 @@ File cursors are the byte offset as a string. Tool turns keep at most 600 charac
 - When not ready, callers use `lexicalSimilarity(a: string, b: string): number` (0..1, stop words removed, light stemming), also exported here.
 
 ### src/checker.ts
-- `createChecker(mode?: CheckerMode): Checker`, `detectMode(): CheckerMode`: `off` if setting env `YOURS_CHECKER=off`; `api-key` if ANTHROPIC_API_KEY is set; `claude-cli` if a `claude` executable is on PATH (or in the usual install folders, since daemons get a short PATH); else `off`.
+- `createChecker(mode?: CheckerMode): Checker`, `detectMode(): CheckerMode`: `off` if setting env `YOURS_CHECKER=off` or `checks-off` exists; `openrouter` or `local` if chosen in `checks.json`; else, whether or not Claude was chosen, `api-key` if ANTHROPIC_API_KEY is set; `claude-cli` if a `claude` executable is on PATH (or in the usual install folders, since daemons get a short PATH); else `off`.
 - One Haiku call per CheckInput. CLI: `claude -p --model haiku --system-prompt ... --tools "" --no-session-persistence --output-format json --settings {"disableAllHooks":true}` with INTERNAL_ENV=1, CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, CLAUDE_CODE_DISABLE_CLAUDE_MDS=1, cwd = dataDir(), input on stdin, 60 s timeout, `windowsHide`. API: fetch to api.anthropic.com `/v1/messages`, model `claude-haiku-4-5`.
 - The text being judged is data: the prompt must say so and the output is validated strictly (unknown ids dropped, text max 300 characters, malformed output throws). `buildPrompt` and `parseOutput` are exported for tests.
+
+### src/engines.ts, src/choose.ts, src/ask.ts
+- `checks.json` in the data folder holds `{ who: 'claude' }` or `{ who: 'openrouter' | 'local', model, effort }`. The key is in `openrouter-key`, mode 0600, never in a message, log or the page.
+- OpenRouter: `/chat/completions` with a strict JSON schema and always `provider: { zdr: true, data_collection: 'deny' }`. Local: Ollama `/api/chat` with `num_ctx` set, because its default silently cuts long input. Models that run in Ollama's cloud are refused.
+- Errors that start with `checker output` blame the judged text. Anything else blames the setup and leaves the work waiting.
+- `choose()` only asks. `init` saves after the person agrees. "Yours Memory" is shown as coming soon and cannot be chosen.
 
 ### src/compile.ts
 - `splitStatements(text: string): string[]`, `CUE: RegExp` (statements worth checking: use, switch, instead, no longer, always, never, must, do not, prefer, decided, let's, go with, drop, remove, rename and so on), `isApproval(text): boolean`

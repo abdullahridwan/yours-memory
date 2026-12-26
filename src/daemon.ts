@@ -2,7 +2,7 @@
 import { chmodSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { createChecker } from './checker.ts'
+import { checkerName, createChecker } from './checker.ts'
 import { compilePending, lastCheckError } from './compile.ts'
 import { DEFAULT_PORT, VERSION, daemonInfoPath, dataDir } from './config.ts'
 import { openDb, recheckGuesses } from './db.ts'
@@ -76,6 +76,7 @@ async function main() {
   const db: DB = openDb()
   const embedder = createWorkerEmbedder()
   const checker = createChecker()
+  const name = checkerName(checker.mode)
   if (checker.mode !== 'off') recheckGuesses(db)
   const startedAt = Date.now()
   let port = 0
@@ -90,7 +91,7 @@ async function main() {
   const count = (sql: string) => (db.prepare(sql).get() as { n: number }).n
   const pending = () => count("SELECT COUNT(*) n FROM turns WHERE compiled=0 AND role='user'")
   const status = (): Status => ({
-    app: 'yours', version: VERSION, home: dataDir(), pid: process.pid, port, startedAt, checker: checker.mode, checkerError: lastCheckError(),
+    app: 'yours', version: VERSION, home: dataDir(), pid: process.pid, port, startedAt, checker: checker.mode, checkerName: name, checkerError: lastCheckError(),
     embeddings: embedder.ready() ? 'ready' : modelReady() ? 'loading' : 'missing',
     agents: agentStatuses(db), pendingChecks: pending(),
     counts: {

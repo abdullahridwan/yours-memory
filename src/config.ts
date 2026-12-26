@@ -23,4 +23,7 @@ export const daemonInfoPath = () => join(dataDir(), 'daemon.json')
 export const logPath = () => join(dataDir(), 'daemon.log')
 export const modelDir = () => join(dataDir(), 'models', 'all-MiniLM-L6-v2')
 export const checksOffPath = () => join(dataDir(), 'checks-off')
+/** Which AI does the checks. */
+export const choicePath = () => join(dataDir(), 'checks.json')
+export const keyPath = () => join(dataDir(), 'openrouter-key')
 export const backupDir = () => join(dataDir(), 'backups')
