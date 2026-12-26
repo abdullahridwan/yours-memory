@@ -84,4 +84,4 @@ function Film() {
   </AbsoluteFill>
 }
 
-export const Root = () => <Composition id="OpenBook" component={Film} width={1920} height={1080} fps={60} durationInFrames={SECONDS * 60} />
+export const OpenBook = () => <Composition id="OpenBook" component={Film} width={1920} height={1080} fps={60} durationInFrames={SECONDS * 60} />
