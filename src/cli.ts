@@ -81,6 +81,7 @@ export function sends(mode: CheckerMode, turnedOff: boolean, baseUrl = process.e
   const why = 'to work out what you decided'
   if (mode === 'local') return 'nothing. The checks run on this computer'
   if (mode === 'openrouter') return `${what} to ${model} through OpenRouter, ${why}. It asks for companies that do not keep them`
+  if (mode === 'codex') return `${what} to ${model} (OpenAI) through your own Codex account, ${why}`
   if (mode === 'claude-cli') return `${what} to Claude (Anthropic) through your own account, ${why}`
   if (mode === 'api-key') return `${what} to ${baseUrl && !/^https:\/\/api\.anthropic\.com\/?$/.test(baseUrl) ? `${baseUrl} (set in ANTHROPIC_BASE_URL)` : 'Claude (Anthropic)'}, ${why}. Billed to your ANTHROPIC_API_KEY`
   if (turnedOff) return 'nothing'
@@ -105,29 +106,29 @@ async function init(flags: InitFlags): Promise<number> {
     say('  Nothing was changed.')
     return 1
   }
-  if (!flags.checker && (flags.model || flags.effort)) throw new Error('--model and --effort need --checker openrouter or --checker local')
+  if (!flags.checker && (flags.model || flags.effort)) throw new Error('--model and --effort need --checker claude, codex, openrouter or local')
   if (flags.checker && localOnly) throw new Error('--local-only turns the checks off, so it cannot go with --checker')
   const { claudeMode, detectMode } = await import('./checker.ts')
   const { choose, chooseFromFlags, describe } = await import('./choose.ts')
+  const { detect } = await import('./detect.ts')
   const { LOCAL_MODEL, LOCAL_MODEL_SIZE, pullLocal, readChoice, saveChoice, saveKey } = await import('./engines.ts')
   const disabled = localOnly || process.env.YOURS_CHECKER === 'off'
-  const claude = claudeMode()
   banner([bold(NAME), 'Stop in one AI tool. Continue in another.', quiet(`Found: ${agents.map(a => AGENT_LABEL[a]).join(', ')}`)])
   say()
   let chosen: Chosen | null = null
-  if (flags.checker) chosen = await chooseFromFlags({ ...flags, checker: flags.checker }, claude !== 'off')
+  if (flags.checker) chosen = await chooseFromFlags({ ...flags, checker: flags.checker }, detect)
   else if (!disabled && !yes && process.stdin.isTTY && process.stdout.isTTY) {
-    chosen = await choose(claude !== 'off')
+    chosen = await choose(detect)
     if (!chosen) {
       say('  Nothing was changed.')
       return 0
     }
   }
   const turnedOff = disabled || (!checks && !chosen && existsSync(checksOffPath()))
-  const mode = turnedOff ? 'off' : chosen ? (chosen.choice.who === 'claude' ? claude : chosen.choice.who) : detectMode(checks)
+  const mode = turnedOff ? 'off' : chosen ? (chosen.choice.who === 'claude' ? claudeMode() : chosen.choice.who) : detectMode(checks)
   const choice = chosen?.choice ?? readChoice()
   const model = choice && choice.who !== 'claude' ? choice.model : undefined
-  if (chosen) row('Checks by', describe(chosen.choice))
+  if (chosen) row('Uses', describe(chosen.choice))
   row('Reads', 'your last 14 days of chats with these tools')
   row('Sends', sends(mode, turnedOff, undefined, model))
   row('Changes', 'the settings of each tool, to connect it (the old file is backed up)')
@@ -138,7 +139,7 @@ async function init(flags: InitFlags): Promise<number> {
     if (!process.stdin.isTTY) {
       say('  There is no one here to answer, so nothing was changed.')
       say(`  If you agree, run: ${command('init --yes')}`)
-      say(`  To pick who does the checks, add: --checker openrouter, local or claude`)
+      say(`  To pick the AI that remembers your decisions, add: --checker claude, codex, openrouter or local`)
       return 1
     }
     const { askYes } = await import('./ask.ts')
@@ -385,7 +386,7 @@ function help(): void {
   banner([bold(NAME) + quiet(` ${VERSION}`), 'Stop in one AI tool. Continue in another.', quiet('It reads the chat history your tools already keep on this computer.')])
   say()
   const line = (name: string, text: string) => say(`  ${bold(name.padEnd(12))}${text}`)
-  line('init', 'Set it up, or change who does the checks')
+  line('init', 'Set it up, or change which AI remembers your decisions')
   line('log', 'See which tool worked on what, right here')
   line('ui', 'The same log as a page in your browser')
   line('status', 'Check that everything is connected')
@@ -398,7 +399,7 @@ function help(): void {
   row('', 'init --local-only       No AI checks at all. Nothing is sent, but it catches less')
   row('', 'init --checks           Turn the checks back on')
   row('', 'init --yes              Set up without asking')
-  row('', 'init --checker <who>    openrouter, local or claude, with --model and --effort')
+  row('', 'init --checker <who>    claude, codex, openrouter or local, with --model and --effort')
   row('', 'uninstall --purge       Also delete your data')
   say()
   say(`  Start here: ${bold(command('init'))}`)

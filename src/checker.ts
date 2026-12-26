@@ -1,9 +1,11 @@
-import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { delimiter, dirname, extname, join, resolve } from 'node:path'
-import { INTERNAL_ENV, checksOffPath, dataDir, userHome } from './config.ts'
-import { askEngine, readChoice, readKey } from './engines.ts'
-import type { Engine, Usage } from './engines.ts'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { findClaude, findCodex, run } from './commands.ts'
+import type { Ran } from './commands.ts'
+import { checksOffPath, dataDir } from './config.ts'
+import { CLAUDE_DEFAULT, CLAUDE_MODELS, askEngine, readChoice, readKey } from './engines.ts'
+import type { Ask, Choice, Usage } from './engines.ts'
 import type { CheckInput, CheckOutput, Checker, CheckerMode } from './types.ts'
 
 const SYSTEM = `You label things a person typed to their AI coding tools, so their current rules and decisions can be remembered.
@@ -70,47 +72,6 @@ export function parseOutput(raw: string, input: CheckInput): CheckOutput {
   return Object.keys(same).length ? { items, supersedes, same } : { items, supersedes }
 }
 
-interface Command { cmd: string; args: string[] }
-
-/** What to spawn for a `claude` found on disk, without ever going through a shell. */
-export function resolveCommand(file: string): Command | null {
-  const script = (path: string): Command =>
-    /\.[cm]?js$/i.test(path) ? { cmd: process.execPath, args: [path] } : { cmd: path, args: [] }
-  if (!/\.(cmd|bat)$/i.test(file)) {
-    try { return script(realpathSync(file)) } catch { return null }
-  }
-  // An npm shim: Node cannot spawn it without a shell, so run what it points at.
-  let shim: string
-  try { shim = readFileSync(file, 'utf8') } catch { return null }
-  for (const m of shim.matchAll(/%(?:~dp0|dp0%)\\?([^"%\r\n]+?\.(?:exe|[cm]?js))"/gi)) {
-    const target = resolve(dirname(file), ...m[1].split(/[\\/]/))
-    if (!/^node\.exe$/i.test(m[1]) && existsSync(target)) return script(target)
-  }
-  return null
-}
-
-function findClaude(): Command | null {
-  const win = process.platform === 'win32'
-  const names = win ? ['claude.exe', 'claude.cmd', 'claude.bat'] : ['claude']
-  const home = userHome()
-  const usual = [
-    join(home, '.local', 'bin'), join(home, '.claude', 'local'), join(home, '.npm-global', 'bin'),
-    join(home, '.bun', 'bin'), join(home, '.volta', 'bin'),
-    ...(win ? [join(process.env.APPDATA || join(home, 'AppData', 'Roaming'), 'npm')]
-      : ['/opt/homebrew/bin', '/usr/local/bin']),
-  ]
-  const path = (process.env.PATH ?? '').split(delimiter).map((d) => d.replaceAll('"', '')).filter(Boolean)
-  for (const dir of [...path, ...usual]) {
-    for (const name of names) {
-      const file = join(dir, name)
-      try { if (!statSync(file).isFile()) continue } catch { continue }
-      const command = resolveCommand(file)
-      if (command) return command
-    }
-  }
-  return null
-}
-
 export function detectMode(ignoreSaved = false): CheckerMode {
   if (process.env.YOURS_CHECKER === 'off' || (!ignoreSaved && existsSync(checksOffPath()))) return 'off'
   const choice = readChoice()
@@ -123,21 +84,15 @@ export function claudeMode(): 'api-key' | 'claude-cli' | 'off' {
   return findClaude() ? 'claude-cli' : 'off'
 }
 
+/** "Claude Haiku", or the full name when a version was typed. */
+export const claudeName = (model: string) => CLAUDE_MODELS.find((m) => m.id === model)?.name ?? model
+
 /** The AI doing the checks, as people know it. */
 export function checkerName(mode: CheckerMode, choice = readChoice()): string {
   if (mode === 'off') return 'nobody'
-  if (mode !== 'openrouter' && mode !== 'local') return 'Claude'
-  const model = choice && choice.who !== 'claude' ? choice.model : 'a model'
-  return mode === 'local' ? `${model} on this computer` : `${model} through OpenRouter`
-}
-
-function killTree(pid: number): void {
-  if (process.platform === 'win32') {
-    const taskkill = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe')
-    spawn(taskkill, ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => {})
-    return
-  }
-  try { process.kill(-pid, 'SIGKILL') } catch { /* already gone */ }
+  if (mode === 'claude-cli' || mode === 'api-key') return claudeName(choice?.who === 'claude' ? choice.model : CLAUDE_DEFAULT.model)
+  const model = choice?.who === mode ? choice.model : 'a model'
+  return mode === 'local' ? `${model} on this computer` : `${model} through ${mode === 'codex' ? 'Codex' : 'OpenRouter'}`
 }
 
 /** Turns error output into a fixed message, so nothing judged or secret is ever repeated. */
@@ -151,50 +106,59 @@ function cliError(output: string, fallback: string): Error {
   return new Error(fallback)
 }
 
-function runCli(system: string, user: string, timeoutMs: number): Promise<string> {
+async function runCli(choice: Choice, system: string, user: string, timeoutMs: number): Promise<string> {
   const command = findClaude()
-  if (!command) return Promise.reject(new Error('claude was not found'))
-  const args = [...command.args, '-p', '--model', 'haiku', '--system-prompt', system, '--tools', '',
-    '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence',
-    '--output-format', 'json', '--settings', '{"disableAllHooks":true}']
-  const env: NodeJS.ProcessEnv = {
-    ...process.env, [INTERNAL_ENV]: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
-    CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', MAX_THINKING_TOKENS: '0',
-  }
-  delete env.CLAUDECODE
+  if (!command) throw new Error('claude was not found')
+  const thinks = choice.effort && choice.effort !== 'none'
   mkdirSync(dataDir(), { recursive: true })
+  let ran: Ran
+  try {
+    ran = await run(command, ['-p', '--model', choice.model, ...(thinks ? ['--effort', choice.effort!] : []), '--system-prompt', system, '--tools', '',
+      '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence',
+      '--output-format', 'json', '--settings', '{"disableAllHooks":true}'], {
+      input: user, cwd: dataDir(), timeoutMs,
+      env: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', ...(choice.effort === 'none' ? { MAX_THINKING_TOKENS: '0' } : {}) },
+    })
+  } catch (e) { throw new Error(`claude ${(e as Error).message}`) }
+  let reply: unknown
+  try {
+    const parsed: unknown = JSON.parse(ran.out)
+    reply = Array.isArray(parsed) ? parsed.at(-1) : parsed
+  } catch { reply = null }
+  if (record(reply) && typeof reply.result === 'string' && !reply.is_error && ran.code === 0) return reply.result
+  const detail = record(reply) ? String(reply.result ?? reply.subtype ?? '') : ran.out
+  const fallback = ran.code !== 0 ? `claude exited with code ${ran.code}`
+    : record(reply) ? 'claude reported an error' : 'claude output was not JSON'
+  throw cliError(`${detail}\n${ran.err}`, fallback)
+}
 
-  return new Promise((done, fail) => {
-    const child = spawn(command.cmd, args, {
-      cwd: dataDir(), env, windowsHide: true, detached: process.platform !== 'win32', stdio: 'pipe',
-    })
-    let out = ''
-    let err = ''
-    const timer = setTimeout(() => {
-      if (child.pid) killTree(child.pid)
-      child.stdout.destroy()
-      child.stderr.destroy()
-      fail(new Error('claude timed out'))
-    }, timeoutMs)
-    child.stdout.setEncoding('utf8').on('data', (d: string) => { if (out.length < 1_000_000) out += d })
-    child.stderr.setEncoding('utf8').on('data', (d: string) => { err = tail(err + d, 4000) })
-    child.stdin.on('error', () => {})
-    child.on('error', () => { clearTimeout(timer); fail(new Error('claude could not be started')) })
-    child.on('close', (code) => {
-      clearTimeout(timer)
-      let reply: unknown
-      try {
-        const parsed: unknown = JSON.parse(out)
-        reply = Array.isArray(parsed) ? parsed.at(-1) : parsed
-      } catch { reply = null }
-      if (record(reply) && typeof reply.result === 'string' && !reply.is_error && code === 0) return done(reply.result)
-      const detail = record(reply) ? String(reply.result ?? reply.subtype ?? '') : out
-      const fallback = code !== 0 ? `claude exited with code ${code}`
-        : record(reply) ? 'claude reported an error' : 'claude output was not JSON'
-      fail(cliError(`${detail}\n${err}`, fallback))
-    })
-    child.stdin.end(user)
-  })
+/** Everything Codex could use to act or to read files is turned off, and nothing is added to the person's chats. */
+const CODEX_OFF = ['shell_tool', 'unified_exec', 'hooks', 'apps', 'plugins', 'image_generation'].flatMap((f) => ['-c', `features.${f}=false`])
+
+async function runCodex(choice: Choice, ask: Ask, timeoutMs: number): Promise<string> {
+  const command = findCodex()
+  if (!command) throw new Error('codex was not found')
+  // An empty folder of its own, so there is nothing around it to read. The files hold no judged text.
+  const dir = mkdtempSync(join(tmpdir(), 'yours-codex-'))
+  try {
+    writeFileSync(join(dir, 'schema.json'), JSON.stringify(ask.schema))
+    writeFileSync(join(dir, 'instructions.md'), ask.system)
+    let ran: Ran
+    try {
+      ran = await run(command, ['exec', '--ephemeral', '--ignore-user-config', '--ignore-rules', '--skip-git-repo-check', '--no-subagents',
+        '-s', 'read-only', '--color', 'never', '-C', dir, '-m', choice.model,
+        ...(choice.effort ? ['-c', `model_reasoning_effort=${JSON.stringify(choice.effort)}`] : []),
+        '-c', `model_instructions_file=${JSON.stringify(join(dir, 'instructions.md'))}`,
+        '-c', 'web_search="disabled"', '-c', 'project_doc_max_bytes=0', ...CODEX_OFF,
+        '--output-schema', join(dir, 'schema.json'), '-'], { input: ask.user, cwd: dir, timeoutMs })
+    } catch (e) { throw new Error(`codex ${(e as Error).message}`) }
+    if (ran.code === 0 && ran.out.trim()) return ran.out
+    if (ran.code === 2) throw new Error('Codex is too old for this. Update it')
+    if (/not logged in|401 unauthorized|codex login|token.{0,20}expired/i.test(ran.err)) throw new Error('Codex is not signed in')
+    if (/usage limit|rate.?limit|limit reached|hit your .{0,20}limit/i.test(ran.err)) throw new Error('Codex usage limit reached')
+    if (/usage policy|content.?policy|flagged/i.test(ran.err)) throw new Error('checker output was refused')
+    throw new Error(ran.code === 0 ? 'codex gave no answer' : `codex exited with code ${ran.code}`)
+  } finally { rmSync(dir, { recursive: true, force: true }) }
 }
 
 function schema(input: CheckInput): object {
@@ -225,10 +189,11 @@ function fromSchema(text: string): string {
   return JSON.stringify(answer)
 }
 
-async function runApi(input: CheckInput, timeoutMs: number): Promise<string> {
+async function runApi(choice: Choice, input: CheckInput, timeoutMs: number): Promise<string> {
   const key = process.env.ANTHROPIC_API_KEY
   if (!key) throw new Error('ANTHROPIC_API_KEY is not set')
   const { system, user } = buildPrompt(input)
+  const thinks = choice.effort !== 'none'
   let status: number
   let body: unknown
   try {
@@ -236,8 +201,9 @@ async function runApi(input: CheckInput, timeoutMs: number): Promise<string> {
       method: 'POST',
       headers: { 'x-api-key': key, 'anthropic-version': '2026-10-21', 'content-type': 'application/json' },
       body: JSON.stringify({
-        model: 'claude-haiku-4-5', max_tokens: 4096, system: system + SCHEMA_NOTE, messages: [{ role: 'user', content: user }],
-        output_config: { format: { type: 'json_schema', schema: schema(input) } },
+        model: CLAUDE_MODELS.find((m) => m.id === choice.model)?.api ?? choice.model, max_tokens: thinks ? 16_000 : 4096, system: system + SCHEMA_NOTE, messages: [{ role: 'user', content: user }],
+        ...(choice.effort === 'none' ? { thinking: { type: 'disabled' } } : {}),
+        output_config: { ...(thinks && choice.effort ? { effort: choice.effort } : {}), format: { type: 'json_schema', schema: schema(input) } },
       }),
       signal: AbortSignal.timeout(timeoutMs),
     })
@@ -256,26 +222,27 @@ async function runApi(input: CheckInput, timeoutMs: number): Promise<string> {
   return fromSchema(block.text)
 }
 
-interface Options { timeoutMs?: number; engine?: Engine; key?: string | null; onUsage?: (u: Usage) => void }
+interface Options { timeoutMs?: number; engine?: Choice; key?: string | null; onUsage?: (u: Usage) => void }
 
 export function createChecker(mode: CheckerMode = detectMode(), options: Options = {}): Checker {
   const saved = options.engine ? null : readChoice()
-  const engine = options.engine ?? (saved && saved.who !== 'claude' ? saved : null)
+  const who = mode === 'claude-cli' || mode === 'api-key' ? 'claude' : mode
+  const chosen = options.engine ?? saved
+  const engine = chosen?.who === who ? chosen : who === 'claude' ? CLAUDE_DEFAULT : null
   const key = options.key ?? (mode === 'openrouter' ? readKey() : null)
   // A model on this computer can need minutes, and thinking takes longer everywhere.
-  const timeoutMs = options.timeoutMs ?? (mode === 'local' ? 5 * 60_000 : mode === 'openrouter' && engine?.effort !== 'none' ? 3 * 60_000 : 60_000)
+  const timeoutMs = options.timeoutMs ?? (mode === 'local' ? 5 * 60_000 : engine?.effort !== 'none' ? 3 * 60_000 : 60_000)
   return {
     mode,
     async check(input) {
       if (mode === 'off') throw new Error('checker is off')
       if (!input.statements.length && !input.pairs.length) return { items: {}, supersedes: {} }
-      if (mode === 'api-key') return parseOutput(await runApi(input, timeoutMs), input)
+      if (!engine) throw new Error('no model was chosen')
+      if (mode === 'api-key') return parseOutput(await runApi(engine, input, timeoutMs), input)
       const { system, user } = buildPrompt(input)
-      if (mode === 'openrouter' || mode === 'local') {
-        if (engine?.who !== mode) throw new Error('no model was chosen')
-        return parseOutput(fromSchema(await askEngine(engine, key, { system: system + SCHEMA_NOTE, user, schema: schema(input) }, timeoutMs, options.onUsage)), input)
-      }
-      return parseOutput(await runCli(system, user, timeoutMs), input)
+      if (mode === 'claude-cli') return parseOutput(await runCli(engine, system, user, timeoutMs), input)
+      const ask: Ask = { system: system + SCHEMA_NOTE, user, schema: schema(input) }
+      return parseOutput(fromSchema(mode === 'codex' ? await runCodex(engine, ask, timeoutMs) : await askEngine(engine, key, ask, timeoutMs, options.onUsage)), input)
     },
   }
 }

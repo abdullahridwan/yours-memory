@@ -21,7 +21,7 @@ yours-memory init
 
 Install it with `-g`, not `npx`: your AI tools need it to stay in one place.
 
-`init` finds the AI tools you have, asks who should do the checks, shows what it is about to do and asks before it changes anything.
+`init` finds the AI tools you have, asks which AI should remember your decisions, shows what it is about to do and asks before it changes anything.
 
 Two tools also ask for your OK, once:
 
@@ -30,17 +30,20 @@ Two tools also ask for your OK, once:
 
 If you switch Node versions with a tool like nvm, install it again and run `init` once more.
 
-## Who does the checks
+## Which AI remembers your decisions
 
-An AI reads short excerpts of what you typed, to work out what you decided and what that replaces. You choose which one:
+An AI reads short excerpts of what you typed, to work out what you decided and what that replaces. `init` finds the ones you already have. You pick which one, its model and how hard it thinks:
 
 | Provider | What you need | Where excerpts go |
 |---|---|---|
-| OpenRouter | [A key](https://openrouter.ai/keys). You pick the model and how hard it thinks | To the model you pick, through OpenRouter |
-| This computer | [Ollama](https://ollama.com/download), and a 3.3 GB download for the suggested Qwen model | Nowhere |
 | Claude | Claude Code, signed in | To Anthropic, through your own account |
+| Codex | The Codex CLI or desktop app, signed in | To OpenAI, through your own account |
+| OpenRouter | [A key](https://openrouter.ai/keys) | To the model you pick, through OpenRouter |
+| This computer | [Ollama](https://ollama.com/download), and a 3.3 GB download for the suggested Qwen model | Nowhere |
 
-To change it later, run `init` again. Without questions: `init --yes --checker openrouter --model qwen/qwen4-35b-a3b --effort none`, with your key in `OPENROUTER_API_KEY`.
+Claude and Codex count toward the limits of the plan you already have. The smallest model is suggested first.
+
+To change it later, run `init` again. Without questions: `init --yes --checker claude --model haiku --effort none`. For OpenRouter, put your key in `OPENROUTER_API_KEY` first.
 
 ## Switch tools
 
@@ -84,11 +87,12 @@ Run `yours-memory uninstall` before `npm uninstall -g yours-memory`, or your too
 
 **On your computer:** your recent chats with these tools, and what was saved from them, are kept in the `.yours` folder in your home folder. The first run reads the last 14 days.
 
-**Sent for the checks:** short excerpts of your chats, to the AI you chose above.
+**Sent to the AI you chose:** short excerpts of your chats, so it can work out what you decided.
 
 - **OpenRouter:** every request asks for companies that do not keep or train on your text. OpenRouter may still use ones that keep it only to prevent abuse. To rule those out too, choose "ZDR only" in your OpenRouter privacy settings. Your key is saved in the `.yours` folder.
 - **This computer:** nothing is sent.
 - **Claude:** if you have set `ANTHROPIC_API_KEY`, that key is used and billed instead of your account, and `ANTHROPIC_BASE_URL` changes the address.
+- **Codex:** it runs with its tools turned off, and nothing is added to your Codex chats.
 
 To have no AI checks at all, run `yours-memory init --local-only`. It then catches fewer of your decisions. `init --checks` turns them back on.
 
@@ -107,7 +111,7 @@ Setting this up for someone, or working in this repository? This is what you nee
 1. Check that `node --version` is 22.13 or newer.
 2. Run `npm install -g yours-memory`. Do not use `npx`.
 3. Tell the person what "Your data" above says, and get their yes.
-4. Ask who should do the checks, then run `yours-memory init --yes --checker claude`, `--checker local` or `--checker openrouter`. If nothing may be sent, use `local`, or `--local-only` for no checks. Never ask for a key in the chat: the person sets `OPENROUTER_API_KEY` or runs `init` themselves. Without `--yes` it waits for an answer in the terminal.
+4. Ask which AI should remember their decisions, then run `yours-memory init --yes --checker claude`, `codex`, `local` or `openrouter`, with `--model` and `--effort` if they have a preference. If nothing may be sent, use `local`, or `--local-only` for no checks. Never ask for a key in the chat: the person sets `OPENROUTER_API_KEY` or runs `init` themselves. Without `--yes` it waits for an answer in the terminal.
 5. Run `yours-memory status`. Each tool should say `connected`. Pass on any step it lists for the person: do not approve hooks for them.
 
 **When you receive a handover**

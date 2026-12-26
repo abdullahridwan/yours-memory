@@ -237,16 +237,15 @@ async function main(): Promise<void> {
   const use = values.drafts ? cases : cases.filter(c => c.reviewed)
   if (!use.length) throw new Error('No case is reviewed yet. Review some, or add --drafts to score against the unchecked drafts.')
   const choice = parseChoice({ who: values.checker, model: values.model, effort: values.effort ?? 'none' })
-  if (!choice) throw new Error('Add --checker openrouter --model <name>, --checker local --model <name>, or --checker claude')
+  if (!choice) throw new Error('Add --checker openrouter, local, codex or claude, with --model <name>')
   let cost: number | null = null
-  const checker = choice.who === 'claude' ? createChecker(claudeMode())
-    : createChecker(choice.who, { engine: choice, key: process.env.OPENROUTER_API_KEY?.trim() || readKey(), onUsage: u => { if (u.cost !== null) cost = (cost ?? 0) + u.cost } })
+  const checker = createChecker(choice.who === 'claude' ? claudeMode() : choice.who, { engine: choice, key: choice.who === 'openrouter' ? process.env.OPENROUTER_API_KEY?.trim() || readKey() : null, onUsage: u => { if (u.cost !== null) cost = (cost ?? 0) + u.cost } })
   if (checker.mode === 'off') throw new Error('Claude was not found')
   const result = await test(checker, use, (done, all) => process.stderr.write(`\r${done} of ${all} calls`))
   process.stderr.write('\r' + ' '.repeat(30) + '\r')
   for (const [why, n] of result.errors) console.log(`${n} failed: ${why}`)
   const failed = [...result.errors.values()].reduce((a, b) => a + b, 0)
-  const name = choice.who === 'claude' ? 'Claude Haiku, own account' : `${choice.model} (${choice.who === 'local' ? 'local, ' : ''}${choice.effort})`
+  const name = `${choice.model} (${choice.who === 'openrouter' ? '' : `${choice.who}, `}${choice.effort})`
   if (choice.who === 'local') cost = 0
   const runs = load<Run[]>(runsPath(), []).filter(r => r.name !== name)
   runs.push({ name, at: new Date().toISOString(), cases: use.length, reviewed: use.filter(c => c.reviewed).length, score: result.score, seconds: result.seconds, calls: result.calls, failed, cost })

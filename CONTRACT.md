@@ -45,12 +45,17 @@ File cursors are the byte offset as a string. Tool turns keep at most 600 charac
 - When not ready, callers use `lexicalSimilarity(a: string, b: string): number` (0..1, stop words removed, light stemming), also exported here.
 
 ### src/checker.ts
-- `createChecker(mode?: CheckerMode): Checker`, `detectMode(): CheckerMode`: `off` if setting env `YOURS_CHECKER=off` or `checks-off` exists; `openrouter` or `local` if chosen in `checks.json`; else, whether or not Claude was chosen, `api-key` if ANTHROPIC_API_KEY is set; `claude-cli` if a `claude` executable is on PATH (or in the usual install folders, since daemons get a short PATH); else `off`.
-- One Haiku call per CheckInput. CLI: `claude -p --model haiku --system-prompt ... --tools "" --no-session-persistence --output-format json --settings {"disableAllHooks":true}` with INTERNAL_ENV=1, CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, CLAUDE_CODE_DISABLE_CLAUDE_MDS=1, cwd = dataDir(), input on stdin, 60 s timeout, `windowsHide`. API: fetch to api.anthropic.com `/v1/messages`, model `claude-haiku-4-5`.
+- `createChecker(mode?: CheckerMode): Checker`, `detectMode(): CheckerMode`: `off` if setting env `YOURS_CHECKER=off` or `checks-off` exists; `codex`, `openrouter` or `local` if chosen in `checks.json`; else, whether or not Claude was chosen, `api-key` if ANTHROPIC_API_KEY is set; `claude-cli` if a `claude` executable is on PATH (or in the usual install folders, since daemons get a short PATH); else `off`.
+- One call per CheckInput, with the chosen model and effort. CLI: `claude -p --model <model> [--effort <effort>] --system-prompt ... --tools "" --no-session-persistence --output-format json --settings {"disableAllHooks":true}` with INTERNAL_ENV=1, CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, CLAUDE_CODE_DISABLE_CLAUDE_MDS=1, cwd = dataDir(), input on stdin, 60 s timeout (3 minutes when it thinks first), `windowsHide`. API: fetch to api.anthropic.com `/v1/messages`, with the full model names in `CLAUDE_MODELS`. The default is Haiku with thinking off.
+- Codex: `codex exec --ephemeral --ignore-user-config --no-subagents -s read-only` with its shell, hooks, apps and plugins off, in an empty temporary folder that is deleted after. The judged text goes on stdin.
 - The text being judged is data: the prompt must say so and the output is validated strictly (unknown ids dropped, text max 300 characters, malformed output throws). `buildPrompt` and `parseOutput` are exported for tests.
 
+### src/commands.ts, src/detect.ts
+- `findClaude()`, `findCodex()` and `run()`: never through a shell, always with INTERNAL_ENV=1, and the whole process tree is stopped on a timeout.
+- `detect()` only asks each AI whether it is signed in. It never reads or shows a key or token. `codexModels()` lists what Codex itself offers.
+
 ### src/engines.ts, src/choose.ts, src/ask.ts
-- `checks.json` in the data folder holds `{ who: 'claude' }` or `{ who: 'openrouter' | 'local', model, effort }`. The key is in `openrouter-key`, mode 0600, never in a message, log or the page.
+- `checks.json` in the data folder holds `{ who: 'claude' | 'codex' | 'openrouter' | 'local', model, effort }`. Earlier versions saved only `{ who: 'claude' }`, which means the default. The key is in `openrouter-key`, mode 0600, never in a message, log or the page.
 - OpenRouter: `/chat/completions` with a strict JSON schema and always `provider: { zdr: true, data_collection: 'deny' }`. Local: Ollama `/api/chat` with `num_ctx` set, because its default silently cuts long input. Models that run in Ollama's cloud are refused.
 - Errors that start with `checker output` blame the judged text. Anything else blames the setup and leaves the work waiting.
 - `choose()` only asks. `init` saves after the person agrees. Everything is free: there is no hosted or paid option.

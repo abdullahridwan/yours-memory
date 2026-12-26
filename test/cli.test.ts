@@ -34,7 +34,7 @@ test('init without a terminal explains and changes nothing', () => {
   // The key is never used: with no one to answer, setup stops before anything is sent.
   const init = runWith({ YOURS_CHECKER: '', ANTHROPIC_API_KEY: 'test', ANTHROPIC_BASE_URL: '' }, 'init')
   assert.equal(init.status, 1, init.stderr)
-  for (const part of [/Claude Code/, /last 14 days/, /Anthropic/, /--checker openrouter/, /--yes/]) assert.match(init.stdout, part)
+  for (const part of [/Claude Code/, /last 14 days/, /Anthropic/, /--checker claude, codex, openrouter or local/, /--yes/]) assert.match(init.stdout, part)
   assert.equal(existsSync(join(temp, 'data')), false)
   assert.deepEqual(readdirSync(join(temp, '.claude')), [])
   assert.equal(init.stderr, '')
@@ -52,6 +52,7 @@ test('setup says truthfully what is sent', () => {
   assert.equal(sends('off', true, ''), 'nothing')
   assert.match(sends('local', false, ''), /^nothing\./)
   assert.match(sends('openrouter', false, '', 'qwen/x'), /to qwen\/x through OpenRouter/)
+  assert.match(sends('codex', false, '', 'gpt-x'), /to gpt-x \(OpenAI\) through your own Codex account/)
   // Off only because Claude Code is missing: it starts once that is installed.
   assert.match(sends('off', false, ''), /nothing yet.*Anthropic/)
 })

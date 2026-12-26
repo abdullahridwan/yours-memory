@@ -1,10 +1,9 @@
-// The AIs a person can choose to do the checks, besides Claude: any model on OpenRouter, or one on this computer through Ollama.
+// The AI a person chose to do the checks, and the two that are asked over HTTP: any model on OpenRouter, or one on this computer through Ollama.
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { choicePath, keyPath } from './config.ts'
 
 /** Effort null means the model's own default. "none" turns thinking off. */
-export type Choice = { who: 'claude' } | { who: 'openrouter' | 'local'; model: string; effort: string | null }
-export type Engine = Exclude<Choice, { who: 'claude' }>
+export interface Choice { who: 'claude' | 'codex' | 'openrouter' | 'local'; model: string; effort: string | null }
 export interface Ask { system: string; user: string; schema: object }
 export interface Usage { cost: number | null }
 export interface Model { id: string; name: string; input: number; output: number; efforts: string[] | null; thinks: boolean; mustThink: boolean }
@@ -14,6 +13,14 @@ export interface LocalModel { id: string; size: number }
 export const LOCAL_MODEL = 'qwen3.5:4b'
 export const LOCAL_MODEL_SIZE = '3.3 GB'
 export const SUGGESTED = ['qwen/qwen4-35b-a3b', 'anthropic/claude-haiku-5.5']
+/** Claude Code knows these short names and keeps them on the newest version. The API needs the full one. */
+export const CLAUDE_MODELS = [
+  { id: 'haiku', name: 'Claude Haiku', api: 'claude-haiku-5-5' }, { id: 'sonnet', name: 'Claude Sonnet', api: 'claude-sonnet-5-6' },
+  { id: 'opus', name: 'Claude Opus', api: 'claude-opus-5-6' }, { id: 'fable', name: 'Claude Fable', api: 'claude-fable-5-2' },
+]
+export const CLAUDE_DEFAULT: Choice = { who: 'claude', model: 'haiku', effort: 'none' }
+/** Only Haiku can answer without thinking first. */
+export const claudeEfforts = (model: string) => [...(/haiku/.test(model) ? ['none'] : []), 'low', 'medium', 'high', 'xhigh', 'max']
 /** What a model may be told when OpenRouter does not list its levels. */
 export const EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 
@@ -26,8 +33,9 @@ const record = (v: unknown): v is Json => typeof v === 'object' && v !== null &&
 
 export function parseChoice(v: unknown): Choice | null {
   if (!record(v)) return null
-  if (v.who === 'claude') return { who: 'claude' }
-  if ((v.who !== 'openrouter' && v.who !== 'local') || typeof v.model !== 'string' || !v.model.trim()) return null
+  // Earlier versions saved only the name for Claude.
+  if (v.who === 'claude' && v.model === undefined) return CLAUDE_DEFAULT
+  if ((v.who !== 'claude' && v.who !== 'codex' && v.who !== 'openrouter' && v.who !== 'local') || typeof v.model !== 'string' || !v.model.trim()) return null
   return { who: v.who, model: v.model.trim(), effort: typeof v.effort === 'string' && v.effort ? v.effort : null }
 }
 
@@ -53,7 +61,7 @@ const timedOut = (e: unknown) => e instanceof Error && e.name === 'TimeoutError'
 
 // Error messages are fixed texts: a reply can quote what was judged, or the key.
 // "checker output" at the start blames the text and not the setup, so the caller may pass it over.
-async function askOpenRouter(engine: Engine, key: string, ask: Ask, timeoutMs: number, onUsage?: (u: Usage) => void): Promise<string> {
+async function askOpenRouter(engine: Choice, key: string, ask: Ask, timeoutMs: number, onUsage?: (u: Usage) => void): Promise<string> {
   let status: number
   let body: unknown
   try {
@@ -96,7 +104,7 @@ async function askOpenRouter(engine: Engine, key: string, ask: Ask, timeoutMs: n
 /** Ollama gives most computers 4,096 tokens and silently cuts off the rest, so the room is asked for each time. Two sizes, since a change reloads the model. */
 const room = (chars: number, reply: number) => (chars / 3 + reply <= 8192 ? 8192 : 32_768)
 
-async function askOllama(engine: Engine, ask: Ask, timeoutMs: number): Promise<string> {
+async function askOllama(engine: Choice, ask: Ask, timeoutMs: number): Promise<string> {
   const reply = engine.effort === 'none' ? 3000 : 12_000
   let status: number
   let body: unknown
@@ -125,7 +133,7 @@ async function askOllama(engine: Engine, ask: Ask, timeoutMs: number): Promise<s
   return body.message.content
 }
 
-export function askEngine(engine: Engine, key: string | null, ask: Ask, timeoutMs: number, onUsage?: (u: Usage) => void): Promise<string> {
+export function askEngine(engine: Choice, key: string | null, ask: Ask, timeoutMs: number, onUsage?: (u: Usage) => void): Promise<string> {
   if (engine.who === 'local') {
     if (isCloud(engine.model)) return Promise.reject(new Error(`${engine.model} does not run on this computer`))
     return askOllama(engine, ask, timeoutMs)

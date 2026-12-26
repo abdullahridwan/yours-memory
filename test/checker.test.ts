@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { after, before, beforeEach, test } from 'node:test'
-import { buildPrompt, createChecker, detectMode, parseOutput, resolveCommand } from '../src/checker.ts'
+import { buildPrompt, createChecker, detectMode, parseOutput } from '../src/checker.ts'
+import { resolveCommand } from '../src/commands.ts'
 import type { CheckInput } from '../src/types.ts'
 
 const input: CheckInput = {
@@ -30,7 +31,7 @@ const fs = require('node:fs')
 let stdin = ''
 process.stdin.on('data', (d) => { stdin += d }).on('end', () => {
   fs.writeFileSync(process.env.FAKE_SEEN, JSON.stringify({ args: process.argv.slice(2), stdin,
-    internal: process.env.YOURS_INTERNAL, cwd: process.cwd() }))
+    internal: process.env.YOURS_INTERNAL, thinking: process.env.MAX_THINKING_TOKENS, cwd: process.cwd() }))
   const mode = process.env.FAKE_MODE
   if (mode === 'hang') {
     const child = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit' })
@@ -66,6 +67,7 @@ beforeEach(() => {
   process.env.FAKE_RESULT = good
   delete process.env.FAKE_MODE
   delete process.env.ANTHROPIC_API_KEY
+  delete process.env.MAX_THINKING_TOKENS
   delete process.env.ANTHROPIC_BASE_URL
   delete process.env.YOURS_CHECKER
 })
@@ -141,8 +143,19 @@ test('CLI mode sends text on stdin and parses the reply', async () => {
   assert.equal(got.args[got.args.indexOf('--system-prompt') + 1], buildPrompt(input).system)
   assert.equal(got.args[got.args.indexOf('--tools') + 1], '')
   assert.equal(got.args[got.args.indexOf('--settings') + 1], '{"disableAllHooks":true}')
+  assert.equal(got.args[got.args.indexOf('--model') + 1], 'haiku')
+  assert.equal(got.thinking, '0')
+  assert.ok(!got.args.includes('--effort'))
   assert.equal(got.internal, '1')
   assert.ok(got.cwd.endsWith('data'))
+})
+
+test('CLI mode uses the chosen model and effort', async () => {
+  await createChecker('claude-cli', { engine: { who: 'claude', model: 'opus', effort: 'high' } }).check(input)
+  const got = JSON.parse(readFileSync(seen, 'utf8'))
+  assert.equal(got.args[got.args.indexOf('--model') + 1], 'opus')
+  assert.equal(got.args[got.args.indexOf('--effort') + 1], 'high')
+  assert.equal(got.thinking, undefined)
 })
 
 test('CLI errors are fixed messages', async () => {
@@ -187,12 +200,17 @@ test('API mode: request shape and errors', async () => {
     assert.deepEqual(await createChecker().check(input), expected)
     assert.equal(request!.url, '/v1/messages')
     assert.equal(request!.headers['x-api-key'], 'test-key')
-    assert.equal(request!.body.model, 'claude-haiku-4-5')
+    assert.equal(request!.body.model, 'claude-haiku-5-5')
+    assert.deepEqual(request!.body.thinking, { type: 'disabled' })
     assert.deepEqual(request!.body.output_config.format.schema.properties.items.required, ['S0', 'S1'])
     // Haiku 4.5 accepts at most 16 union types in a schema.
     assert.ok(!JSON.stringify(request!.body.output_config.format.schema).includes('anyOf'))
     reply.content[0]!.text = JSON.stringify({ items: { S0: { kind: 'rule', text: 'Never use purple in the UI.' }, S1: { kind: 'none', text: '' } }, supersedes: { P0: 'True' } })
     assert.deepEqual(await createChecker().check(input), expected)
+    await createChecker('api-key', { engine: { who: 'claude', model: 'opus', effort: 'low' } }).check(input)
+    assert.equal(request!.body.model, 'claude-opus-5-6')
+    assert.equal(request!.body.output_config.effort, 'low')
+    assert.equal(request!.body.thinking, undefined)
     // A refusal belongs to this text, so it counts as a bad reply and cannot block the queue.
     reply = { ...reply, stop_reason: 'refusal' }
     await assert.rejects(createChecker().check(input), /^Error: checker output/)

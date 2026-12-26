@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -7,10 +7,12 @@ import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import { drawOptions } from '../src/ask.ts'
 import { checkerName, createChecker, detectMode } from '../src/checker.ts'
-import { choose, chooseFromFlags, findModels, price } from '../src/choose.ts'
+import { choose, chooseFromFlags, findModels, price, providers } from '../src/choose.ts'
 import { checksOffPath, choicePath, keyPath } from '../src/config.ts'
-import { LOCAL_MODEL, effortsOf, keyWorks, localModels, openRouterModels, parseChoice, pullLocal, readChoice, readKey, saveChoice, saveKey } from '../src/engines.ts'
-import type { Engine, Model } from '../src/engines.ts'
+import { detect } from '../src/detect.ts'
+import type { Found } from '../src/detect.ts'
+import { CLAUDE_DEFAULT, LOCAL_MODEL, effortsOf, keyWorks, localModels, openRouterModels, parseChoice, pullLocal, readChoice, readKey, saveChoice, saveKey } from '../src/engines.ts'
+import type { Choice as Engine, Model } from '../src/engines.ts'
 import { batches, emptyScore, grade, overall } from '../scripts/accuracy.ts'
 import type { Case } from '../scripts/accuracy.ts'
 import type { CheckInput } from '../src/types.ts'
@@ -23,6 +25,29 @@ const answer = JSON.stringify({ items: { S0: { kind: 'rule', text: 'Never use pu
 const expected = { items: { S0: { kind: 'rule', text: 'Never use purple.' }, S1: null }, supersedes: { P0: true } }
 const qwen: Engine = { who: 'openrouter', model: 'qwen/qwen4-35b-a3b', effort: 'none' }
 
+const none: Found = { claude: 'missing', codex: 'missing', openrouter: 'missing', local: null }
+const look = async (): Promise<Found> => ({ ...none, claude: 'ready', codex: 'ready' })
+const claudeHaiku = { who: 'claude', model: 'haiku', effort: 'none' }
+
+// Stands in for both commands, so a test never reaches a real account.
+const FAKE = `
+const fs = require('node:fs'), args = process.argv.slice(2), out = v => process.stdout.write(JSON.stringify(v))
+if (args[0] === 'auth') out({ loggedIn: !process.env.FAKE_OUT })
+else if (args[0] === 'login') process.exitCode = process.env.FAKE_OUT ? 1 : 0
+else if (args[0] === 'debug') out({ models: [
+  { slug: 'gpt-big', visibility: 'list', description: 'Big', supported_reasoning_levels: [{ effort: 'low' }, { effort: 'high' }, { effort: 'ultra' }] },
+  { slug: 'gpt-luna', visibility: 'list', description: 'Small', supported_reasoning_levels: [{ effort: 'medium' }, { effort: 'low' }] },
+  { slug: 'gpt-secret', visibility: 'hide' }] })
+else {
+  let stdin = ''
+  process.stdin.on('data', d => { stdin += d }).on('end', () => {
+    const after = f => args[args.indexOf(f) + 1]
+    fs.writeFileSync(process.env.FAKE_SEEN, JSON.stringify({ args, stdin, internal: process.env.YOURS_INTERNAL, dir: after('-C'),
+      schema: JSON.parse(fs.readFileSync(after('--output-schema'), 'utf8')), files: fs.readdirSync(after('-C')).sort() }))
+    if (process.env.FAKE_ERROR) { process.stderr.write(process.env.FAKE_ERROR + stdin); process.exitCode = 1 }
+    else process.stdout.write(process.env.FAKE_REPLY)
+  })
+}`
 const priced = (id: string, created: number, more = {}) => ({ id, name: id, created, pricing: { prompt: '0.00000002', completion: '0.00000015' }, architecture: { output_modalities: ['text'] }, ...more })
 const MODELS = [
   priced('old/model', 1),
@@ -57,12 +82,25 @@ before(async () => {
   process.env.YOURS_HOME = join(root, 'data')
   process.env.YOURS_USER_HOME = root
   mkdirSync(join(root, 'data'))
+  mkdirSync(join(root, 'bin'))
+  for (const name of ['claude', 'codex']) {
+    if (process.platform === 'win32') {
+      writeFileSync(join(root, 'bin', `${name}.js`), FAKE)
+      writeFileSync(join(root, 'bin', `${name}.cmd`), `"%_prog%"  "%dp0%\\${name}.js" %*\r\n`)
+    } else {
+      writeFileSync(join(root, 'bin', name), `#!${process.execPath}\n${FAKE}`)
+      chmodSync(join(root, 'bin', name), 0o755)
+    }
+  }
+  process.env.PATH = join(root, 'bin')
+  process.env.FAKE_SEEN = join(root, 'seen.json')
+  process.env.FAKE_REPLY = answer
 })
 beforeEach(() => {
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   process.env.YOURS_TEST_OPENROUTER = url
   process.env.YOURS_TEST_OLLAMA = url
-  for (const name of ['OPENROUTER_API_KEY', 'ANTHROPIC_API_KEY', 'YOURS_CHECKER']) delete process.env[name]
+  for (const name of ['OPENROUTER_API_KEY', 'ANTHROPIC_API_KEY', 'YOURS_CHECKER', 'FAKE_OUT', 'FAKE_ERROR']) delete process.env[name]
   for (const path of [choicePath(), keyPath(), checksOffPath()]) rmSync(path, { force: true })
   status = 200
   asked = undefined
@@ -129,6 +167,45 @@ test('Local: asks for enough room, and never uses a cloud model', async () => {
   assert.equal(await localModels(), null)
 })
 
+test('Codex: runs with its tools off, away from the project, and leaves nothing behind', async () => {
+  const luna: Engine = { who: 'codex', model: 'gpt-luna', effort: 'low' }
+  saveChoice(luna)
+  assert.equal(detectMode(), 'codex')
+  assert.equal(checkerName('codex'), 'gpt-luna through Codex')
+  assert.deepEqual(await createChecker().check(input), expected)
+  const got = JSON.parse(readFileSync(process.env.FAKE_SEEN!, 'utf8'))
+  const given = got.args.join(' ')
+  for (const flag of ['--ephemeral', '--ignore-user-config', '--no-subagents', '-s read-only', '-m gpt-luna', 'model_reasoning_effort="low"',
+    'features.shell_tool=false', 'features.unified_exec=false', 'features.hooks=false', 'features.apps=false', 'features.plugins=false']) assert.ok(given.includes(flag), flag)
+  assert.equal(got.internal, '1')
+  assert.deepEqual(got.files, ['instructions.md', 'schema.json'])
+  assert.deepEqual(got.schema.properties.items.required, ['S0', 'S1'])
+  assert.match(got.stdin, /Never use purple/)
+  assert.doesNotMatch(given, /purple/)
+  assert.equal(existsSync(got.dir), false)
+  for (const [error, message] of [['Not logged in ', /not signed in/], ["You've hit your usage limit ", /usage limit/], ['boom ', /code 1/]] as const) {
+    process.env.FAKE_ERROR = error
+    await assert.rejects(createChecker().check(input), (e: Error) => message.test(e.message) && !/purple/.test(e.message))
+  }
+})
+
+test('finds the AIs this person already has', async () => {
+  assert.deepEqual(await detect(), { claude: 'ready', codex: 'ready', openrouter: 'missing', local: 0 })
+  process.env.FAKE_OUT = '1'
+  process.env.OPENROUTER_API_KEY = 'good-key'
+  tags = [{ name: 'a', size: 1 }]
+  const found = await detect()
+  assert.deepEqual(found, { claude: 'signed-out', codex: 'signed-out', openrouter: 'ready', local: 1 })
+  // What works right away comes first.
+  assert.deepEqual(providers(found).map(p => p.who), ['openrouter', 'local', 'claude', 'codex'])
+  assert.deepEqual(providers(none).map(p => p.who), ['openrouter', 'local'])
+  process.env.ANTHROPIC_API_KEY = 'k'
+  process.env.OPENROUTER_API_KEY = 'bad'
+  const other = await detect()
+  assert.equal(other.claude, 'key')
+  assert.equal(other.openrouter, 'missing')
+})
+
 test('the saved choice decides who checks, and is private', async () => {
   saveChoice(qwen)
   saveKey('good-key')
@@ -142,7 +219,10 @@ test('the saved choice decides who checks, and is private', async () => {
   writeFileSync(checksOffPath(), '')
   assert.equal(detectMode(), 'off')
   rmSync(checksOffPath())
-  saveChoice({ who: 'claude' })
+  // What earlier versions saved.
+  writeFileSync(choicePath(), '{"who":"claude"}')
+  assert.deepEqual(readChoice(), CLAUDE_DEFAULT)
+  assert.equal(checkerName('api-key'), 'Claude Haiku')
   assert.equal(detectMode(), 'api-key')
   writeFileSync(choicePath(), '{broken')
   assert.equal(readChoice(), null)
@@ -175,18 +255,27 @@ test('downloading a local model reports progress and failure', async () => {
 })
 
 test('choosing with flags', async () => {
-  await assert.rejects(chooseFromFlags({ checker: 'openrouter' }, true), /OPENROUTER_API_KEY/)
+  await assert.rejects(chooseFromFlags({ checker: 'openrouter' }, look), /OPENROUTER_API_KEY/)
   process.env.OPENROUTER_API_KEY = 'good-key'
-  assert.deepEqual(await chooseFromFlags({ checker: 'openrouter' }, true), { choice: qwen, key: 'good-key' })
-  assert.deepEqual((await chooseFromFlags({ checker: 'openrouter', model: 'old/model' }, true)).choice, { who: 'openrouter', model: 'old/model', effort: null })
-  await assert.rejects(chooseFromFlags({ checker: 'openrouter', model: 'none/such' }, true), /no model called/)
-  await assert.rejects(chooseFromFlags({ checker: 'openrouter', effort: 'max' }, true), /can be: none, low, high/)
-  await assert.rejects(chooseFromFlags({ checker: 'magic' }, true), /openrouter, local, claude/)
-  await assert.rejects(chooseFromFlags({ checker: 'claude' }, false), /not found/)
-  await assert.rejects(chooseFromFlags({ checker: 'local', model: 'x:cloud' }, true), /does not run/)
-  assert.deepEqual(await chooseFromFlags({ checker: 'local' }, true), { choice: { who: 'local', model: LOCAL_MODEL, effort: 'none' }, pull: true })
+  assert.deepEqual(await chooseFromFlags({ checker: 'openrouter' }, look), { choice: qwen, key: 'good-key' })
+  assert.deepEqual((await chooseFromFlags({ checker: 'openrouter', model: 'old/model' }, look)).choice, { who: 'openrouter', model: 'old/model', effort: null })
+  await assert.rejects(chooseFromFlags({ checker: 'openrouter', model: 'none/such' }, look), /no model called/)
+  await assert.rejects(chooseFromFlags({ checker: 'openrouter', effort: 'max' }, look), /can be: none, low, high/)
+  await assert.rejects(chooseFromFlags({ checker: 'magic' }, look), /claude, codex, openrouter, local/)
+  await assert.rejects(chooseFromFlags({ checker: 'claude' }, async () => none), /not found/)
+  await assert.rejects(chooseFromFlags({ checker: 'local', model: 'x:cloud' }, look), /does not run/)
+  assert.deepEqual(await chooseFromFlags({ checker: 'local' }, look), { choice: { who: 'local', model: LOCAL_MODEL, effort: 'none' }, pull: true })
+  assert.deepEqual(await chooseFromFlags({ checker: 'claude' }, look), { choice: claudeHaiku })
+  assert.deepEqual(await chooseFromFlags({ checker: 'claude', model: 'opus', effort: 'max' }, look), { choice: { who: 'claude', model: 'opus', effort: 'max' } })
+  assert.deepEqual(await chooseFromFlags({ checker: 'claude', model: 'claude-sonnet-5-6' }, look), { choice: { who: 'claude', model: 'claude-sonnet-5-6', effort: 'low' } })
+  await assert.rejects(chooseFromFlags({ checker: 'claude', model: 'opus', effort: 'none' }, look), /can be: low/)
+  await assert.rejects(chooseFromFlags({ checker: 'claude', model: '--evil' }, look), /can be: haiku/)
+  await assert.rejects(chooseFromFlags({ checker: 'claude' }, async () => ({ ...none, claude: 'signed-out' })), /not signed in/)
+  assert.deepEqual(await chooseFromFlags({ checker: 'codex' }, look), { choice: { who: 'codex', model: 'gpt-luna', effort: 'low' } })
+  await assert.rejects(chooseFromFlags({ checker: 'codex', model: 'gpt-secret' }, look), /can be: gpt-big, gpt-luna/)
+  await assert.rejects(chooseFromFlags({ checker: 'codex', model: 'gpt-big', effort: 'ultra' }, look), /can be: low, high/)
   tags = [{ name: LOCAL_MODEL, size: 1 }]
-  assert.deepEqual(await chooseFromFlags({ checker: 'local' }, true), { choice: { who: 'local', model: LOCAL_MODEL, effort: 'none' } })
+  assert.deepEqual(await chooseFromFlags({ checker: 'local' }, look), { choice: { who: 'local', model: LOCAL_MODEL, effort: 'none' } })
 })
 
 test('the list fits the window', () => {
@@ -229,7 +318,7 @@ async function press<T>(run: () => Promise<T>, steps: [RegExp, ...string[]][]): 
 }
 // The last thing each list draws is its last option, so wait for that.
 test('the picker: OpenRouter with a key, model and effort', { timeout: 10_000 }, async () => {
-  const { result, screen } = await press(() => choose(false), [
+  const { result, screen } = await press(() => choose(async () => none), [
     [/This computer.*\n$/s, 'return'],
     [/OpenRouter key: $/, ...'bad', 'return'], [/did not accept.*OpenRouter key: $/s, ...'good-key', 'return'],
     [/Search all 2.*\n$/s, 'return'], [/high.*\n$/s, 'down', 'return'],
@@ -240,11 +329,26 @@ test('the picker: OpenRouter with a key, model and effort', { timeout: 10_000 },
 })
 
 test('the picker: this computer, and leaving', { timeout: 10_000 }, async () => {
-  const local = await press(() => choose(true), [[/Claude account.*\n$/s, 'up', 'return'], [/to download.*\n$/s, 'return'], [/Yes.*\n$/s, 'return']])
+  const last = /This computer.*\n$/s
+  const local = await press(() => choose(look), [[last, 'up', 'return'], [/to download.*\n$/s, 'return'], [/Yes.*\n$/s, 'return']])
   assert.deepEqual(local.result, { choice: { who: 'local', model: LOCAL_MODEL, effort: 'none' }, pull: true })
-  const claude = await press(() => choose(true), [[/Claude account.*\n$/s, 'return']])
-  assert.deepEqual(claude.result, { choice: { who: 'claude' } })
-  assert.equal((await press(() => choose(true), [[/Claude account.*\n$/s, 'escape']])).result, null)
+  assert.equal((await press(() => choose(look), [[last, 'escape']])).result, null)
+})
+
+test('the picker: Claude and Codex, with a model and effort', { timeout: 10_000 }, async () => {
+  const last = /This computer.*\n$/s
+  const quick = await press(() => choose(look), [[last, 'return'], [/Fable.*\n$/s, 'return'], [/max.*\n$/s, 'return']])
+  assert.deepEqual(quick.result, { choice: claudeHaiku })
+  assert.match(quick.screen, /Which AI should remember your decisions\?/)
+  const opus = await press(() => choose(look), [[last, 'return'], [/Fable.*\n$/s, 'down', 'down', 'return'], [/max.*\n$/s, 'down', 'return']])
+  assert.deepEqual(opus.result, { choice: { who: 'claude', model: 'opus', effort: 'medium' } })
+  const codex = await press(() => choose(look), [[last, 'down', 'return'], [/gpt-luna.*\n$/s, 'return'], [/medium.*\n$/s, 'return']])
+  assert.deepEqual(codex.result, { choice: { who: 'codex', model: 'gpt-luna', effort: 'low' } })
+  // Signed out: says what to do, and looks again.
+  let times = 0
+  const later = await press(() => choose(async () => ({ ...none, claude: times++ ? 'ready' : 'signed-out' })),
+    [[last, 'return'], [/sign in, then.*This computer.*\n$/s, 'return'], [/Fable.*\n$/s, 'return'], [/max.*\n$/s, 'return']])
+  assert.deepEqual(later.result, { choice: claudeHaiku })
 })
 
 test('accuracy: a missing answer is a wrong one, and every kind counts the same', () => {
